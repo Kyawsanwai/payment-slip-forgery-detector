@@ -198,7 +198,8 @@ def main() -> None:
     for epoch in range(start_epoch, args.epochs + 1):
         model.train()
         tr_loss = 0.0
-        for batch in train_loader:
+        n_batches = len(train_loader)
+        for step, batch in enumerate(train_loader, start=1):
             optimizer.zero_grad(set_to_none=True)
             masks = batch["mask"].to(device, non_blocking=True)
             labels = batch["label"].to(device, non_blocking=True).unsqueeze(1)
@@ -211,6 +212,11 @@ def main() -> None:
             scaler.step(optimizer)
             scaler.update()
             tr_loss += float(loss.item())
+            if step == 1 or step % 20 == 0 or step == n_batches:
+                print(
+                    f"  [{args.arch}] Epoch {epoch:02d}/{args.epochs} | batch {step}/{n_batches} | loss={loss.item():.4f}",
+                    flush=True,
+                )
 
         model.eval()
         val_loss = 0.0
@@ -224,10 +230,13 @@ def main() -> None:
                     loss_img = F.binary_cross_entropy_with_logits(img_logit, labels)
                     val_loss += float((loss_pix + 0.3 * loss_img).item())
 
-        tr_avg = tr_loss / max(1, len(train_loader))
+        tr_avg = tr_loss / max(1, n_batches)
         val_avg = val_loss / max(1, len(val_loader))
         amp_tag = "fp16" if use_amp else "fp32"
-        print(f"Epoch {epoch:02d}/{args.epochs} [{device}/{amp_tag}] | train_loss={tr_avg:.4f} | val_loss={val_avg:.4f}")
+        print(
+            f"Epoch {epoch:02d}/{args.epochs} [{device}/{amp_tag}] | train_loss={tr_avg:.4f} | val_loss={val_avg:.4f}",
+            flush=True,
+        )
 
         if val_avg < best_val:
             best_val = val_avg

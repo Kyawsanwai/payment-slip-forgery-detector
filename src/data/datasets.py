@@ -26,10 +26,12 @@ class ReceiptTamperDataset:
         size: int = 512,
         augment_qualities: tuple[int | None, ...] | None = None,
         max_samples: int | None = None,
+        max_native_side: int | None = 1024,
     ) -> None:
         self.root = Path(root_dir)
         self.size = size
         self.augment_qualities = augment_qualities
+        self.max_native_side = max_native_side
         self.items = self._discover_items()
         if max_samples is not None:
             self.items = self.items[:max_samples]
@@ -79,6 +81,14 @@ class ReceiptTamperDataset:
                 mask = mk.convert("L")
         else:
             mask = Image.new("L", img.size, 0)
+
+        # Cap huge scanned receipts (e.g. FindItAgain 3000-4000px PNGs) before CPU ELA/SRM/DCT
+        if self.max_native_side and max(img.size) > self.max_native_side:
+            w, h = img.size
+            scale = self.max_native_side / float(max(w, h))
+            new_sz = (max(8, int(round(w * scale))), max(8, int(round(h * scale))))
+            img = img.resize(new_sz, resample=Image.Resampling.BILINEAR)
+            mask = mask.resize(new_sz, resample=Image.Resampling.NEAREST)
 
         if self.augment_qualities:
             q = random.choice(self.augment_qualities)
