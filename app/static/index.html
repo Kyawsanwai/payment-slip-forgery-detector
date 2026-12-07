@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>Payment Slip Forgery Detector</title>
+  <style>
+    :root {
+      --bg: #0b1120; --card: #111827; --border: #1f2937;
+      --text: #f8fafc; --muted: #94a3b8; --accent: #3b82f6;
+      --red: #ef4444; --amber: #f59e0b; --green: #10b981;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg); color: var(--text); line-height: 1.5; padding: 16px;
+    }
+    .wrap { max-width: 1080px; margin: 0 auto; }
+    header { margin-bottom: 18px; }
+    h1 { font-size: 1.45rem; margin: 0 0 4px; }
+    .sub { color: var(--muted); font-size: 0.9rem; margin: 0; }
+    .panel {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      padding: 16px; margin-bottom: 16px;
+    }
+    .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    input[type="file"] { color: var(--muted); font-size: 0.9rem; max-width: 100%; }
+    select, button {
+      background: #1e293b; color: var(--text); border: 1px solid #334155;
+      border-radius: 10px; padding: 10px 14px; font-size: 0.9rem; cursor: pointer;
+    }
+    button.primary { background: var(--accent); border-color: var(--accent); font-weight: 600; }
+    button.danger { background: #7f1d1d; border-color: #991b1b; }
+    button.safe { background: #064e3b; border-color: #065f46; }
+    button:disabled { opacity: 0.55; cursor: wait; }
+    .verdict-bar {
+      display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
+    }
+    .badge {
+      display: inline-block; padding: 6px 14px; border-radius: 999px;
+      font-weight: 700; font-size: 0.95rem; letter-spacing: 0.04em;
+    }
+    .FORGED { background: rgba(239,68,68,0.18); color: #fca5a5; border: 1px solid var(--red); }
+    .SUSPICIOUS { background: rgba(245,158,11,0.18); color: #fcd34d; border: 1px solid var(--amber); }
+    .AUTHENTIC { background: rgba(16,185,129,0.18); color: #6ee7b7; border: 1px solid var(--green); }
+    .metrics { display: flex; flex-wrap: wrap; gap: 14px; font-size: 0.9rem; color: var(--muted); }
+    .metrics b { color: var(--text); }
+    .grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 14px; margin-top: 14px;
+    }
+    .img-card {
+      background: #0f172a; border: 1px solid var(--border); border-radius: 12px;
+      padding: 10px; text-align: center;
+    }
+    .img-card h3 { margin: 0 0 8px; font-size: 0.85rem; color: var(--muted); font-weight: 600; }
+    .img-card img { width: 100%; height: auto; border-radius: 8px; display: block; }
+    ul.flags { margin: 10px 0 0; padding-left: 18px; color: #fca5a5; font-size: 0.9rem; }
+    .hidden { display: none; }
+    .status { color: var(--muted); font-size: 0.85rem; margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Digital Payment Slip Forgery Detector</h1>
+      <p class="sub">Multi-Domain Visual Forensics (ELA + SRM + 8&times;8 DCT) &amp; Native-Resolution OCR Layout Consistency &mdash; Web &amp; Mobile PWA Demo</p>
+    </header>
+
+    <div class="panel">
+      <div class="controls">
+        <input id="fileInput" type="file" accept="image/*" />
+        <select id="stressSelect" title="Simulate social-media re-compression">
+          <option value="none">No extra compression</option>
+          <option value="viber">Simulate Viber (Q72)</option>
+          <option value="messenger">Simulate Messenger (Q65)</option>
+          <option value="telegram">Simulate Telegram (Q78)</option>
+          <option value="q90">Stress-test JPEG Q90</option>
+          <option value="q75">Stress-test JPEG Q75</option>
+          <option value="q50">Stress-test JPEG Q50</option>
+        </select>
+        <button id="analyzeBtn" class="primary">Analyze Slip</button>
+        <button id="demoForgedBtn" class="danger">Try Forged Demo Slip</button>
+        <button id="demoAuthBtn" class="safe">Try Authentic Demo Slip</button>
+      </div>
+      <div id="statusMsg" class="status">Upload any receipt from your phone gallery/computer or click a demo button above.</div>
+    </div>
+
+    <div id="resultPanel" class="panel hidden">
+      <div class="verdict-bar">
+        <div>
+          <span id="verdictBadge" class="badge"></span>
+          <span id="demoMeta" class="sub" style="margin-left:8px;"></span>
+        </div>
+        <div class="metrics">
+          <span>Tamper Score: <b id="scoreVal">-</b></span>
+          <span>Visual: <b id="visVal">-</b></span>
+          <span>OCR Layout: <b id="ocrVal">-</b></span>
+          <span>Engine: <b id="engineVal">-</b></span>
+        </div>
+      </div>
+
+      <ul id="flagList" class="flags"></ul>
+
+      <div class="grid">
+        <div class="img-card">
+          <h3>Input Payment Slip</h3>
+          <img id="origImg" alt="Original slip" />
+        </div>
+        <div class="img-card">
+          <h3>Tamper Localization Heatmap</h3>
+          <img id="overlayImg" alt="Forensic red overlay" />
+        </div>
+        <div class="img-card">
+          <h3>Error Level Analysis (ELA)</h3>
+          <img id="elaImg" alt="ELA map" />
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const fileInput = document.getElementById("fileInput");
+    const stressSelect = document.getElementById("stressSelect");
+    const statusMsg = document.getElementById("statusMsg");
+    const resultPanel = document.getElementById("resultPanel");
+
+    function setBusy(busy, msg) {
+      ["analyzeBtn", "demoForgedBtn", "demoAuthBtn"].forEach(id => {
+        document.getElementById(id).disabled = busy;
+      });
+      statusMsg.textContent = msg;
+    }
+
+    function renderResult(data) {
+      resultPanel.classList.remove("hidden");
+      const badge = document.getElementById("verdictBadge");
+      badge.textContent = data.verdict;
+      badge.className = "badge " + data.verdict;
+
+      document.getElementById("scoreVal").textContent = (data.tamper_score * 100).toFixed(1) + "%";
+      document.getElementById("visVal").textContent = (data.visual_score * 100).toFixed(1) + "%";
+      document.getElementById("ocrVal").textContent = (data.ocr_score * 100).toFixed(1) + "%";
+      document.getElementById("engineVal").textContent = data.model_backend + " + " + data.ocr_backend;
+
+      const metaEl = document.getElementById("demoMeta");
+      if (data.demo_meta) {
+        const gt = data.demo_meta.ground_truth_tampered ? `GT: Forged (${data.demo_meta.attack_type})` : "GT: Authentic";
+        metaEl.textContent = `${data.demo_meta.wallet} | ${gt}`;
+      } else {
+        metaEl.textContent = `Stress: ${data.stress_applied}`;
+      }
+
+      const flagList = document.getElementById("flagList");
+      flagList.innerHTML = "";
+      if (data.suspicious_fields && data.suspicious_fields.length > 0) {
+        data.suspicious_fields.forEach(f => {
+          const li = document.createElement("li");
+          li.textContent = `${f.field || "Field"}: ${f.reason} (severity ${(f.severity * 100).toFixed(0)}%)`;
+          flagList.appendChild(li);
+        });
+      } else {
+        const li = document.createElement("li");
+        li.style.color = "#6ee7b7";
+        li.textContent = "No suspicious layout drift or localized forensic anomalies flagged.";
+        flagList.appendChild(li);
+      }
+
+      document.getElementById("origImg").src = "data:image/png;base64," + data.original_b64;
+      document.getElementById("overlayImg").src = "data:image/png;base64," + data.heatmap_overlay_b64;
+      document.getElementById("elaImg").src = "data:image/png;base64," + data.ela_b64;
+    }
+
+    async function postJson(url, body) {
+      const resp = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.detail || "Request failed");
+      return data;
+    }
+
+    document.getElementById("analyzeBtn").addEventListener("click", async () => {
+      const file = fileInput.files[0];
+      if (!file) { statusMsg.textContent = "Please choose an image file first."; return; }
+      setBusy(true, "Extracting ELA/SRM/DCT features and running OCR alignment checks...");
+      try {
+        const b64 = await new Promise((resolve, reject) => {
+          const r = new FileReader();
+          r.onload = () => resolve(r.result);
+          r.onerror = reject;
+          r.readAsDataURL(file);
+        });
+        const data = await postJson("/api/v1/analyze-json", { image_b64: b64, stress: stressSelect.value });
+        renderResult(data);
+        setBusy(false, "Analysis complete.");
+      } catch (err) {
+        setBusy(false, "Error: " + err.message);
+      }
+    });
+
+    async function runDemo(tampered) {
+      setBusy(true, tampered ? "Generating tampered synthetic slip..." : "Generating authentic synthetic slip...");
+      try {
+        const data = await postJson("/api/v1/demo-sample", { tampered, stress: stressSelect.value });
+        renderResult(data);
+        setBusy(false, "Demo analysis complete.");
+      } catch (err) {
+        setBusy(false, "Error: " + err.message);
+      }
+    }
+
+    document.getElementById("demoForgedBtn").addEventListener("click", () => runDemo(true));
+    document.getElementById("demoAuthBtn").addEventListener("click", () => runDemo(false));
+  </script>
+</body>
+</html>

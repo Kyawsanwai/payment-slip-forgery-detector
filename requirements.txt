@@ -1,0 +1,18 @@
+# Core forensic preprocessing, synthetic generator, metrics & local demo
+numpy>=1.26,<3.0
+Pillow>=10.0
+scipy>=1.11
+scikit-learn>=1.3
+
+# Deep learning & visual forensic models (Python 3.11-3.13 / Google Colab)
+torch>=2.2
+torchvision>=0.17
+
+# OCR layout consistency branch (optional; falls back to native glyph analyzer)
+easyocr>=1.7
+
+# Web API & interactive dashboards
+fastapi>=0.110
+uvicorn[standard]>=0.29
+python-multipart>=0.0.9
+streamlit>=1.33

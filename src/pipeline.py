@@ -1,0 +1,87 @@
+"""Unified end-to-end payment slip forgery detection & localization pipeline."""
+
+from __future__ import annotations
+
+from pathlib import Path
+import numpy as np
+from PIL import Image
+
+from .features.extractors import extract_all_features, unletterbox_mask
+from .fusion.scorer import fuse_predictions, render_red_overlay
+from .models.forensic_nets import TORCH_AVAILABLE, build_model
+from .models.heuristic import HeuristicForensicScorer
+from .ocr.consistency import OCRLayoutAnalyzer
+
+
+class ReceiptForensicPipeline:
+    """Runs native-res forensic extraction, visual segmentation, OCR drift check, and fusion."""
+
+    def __init__(
+        self,
+        checkpoint_path: str | Path | None = None,
+        arch: str = "proposed_dual_stream",
+        ocr_backend: str = "auto",
+        device: str = "cpu",
+    ) -> None:
+        self.arch = arch
+        self.device = device
+        self.ocr = OCRLayoutAnalyzer(backend=ocr_backend)
+        self.heuristic = HeuristicForensicScorer()
+        self.torch_model = None
+        self.model_backend = "heuristic_ela_srm_dct"
+
+        if checkpoint_path is not None and Path(checkpoint_path).exists() and TORCH_AVAILABLE:
+            import torch
+
+            model = build_model(arch)
+            state = torch.load(checkpoint_path, map_location=device, weights_only=True)
+            model.load_state_dict(state["model_state"] if isinstance(state, dict) and "model_state" in state else state)
+            model.to(device).eval()
+            self.torch_model = model
+            self.model_backend = f"pytorch:{arch}"
+
+    def _predict_visual(self, features: dict) -> tuple[np.ndarray, float]:
+        if self.torch_model is None:
+            return self.heuristic.predict(features)
+
+        import torch
+
+        with torch.no_grad():
+            if self.arch.startswith("baseline1"):
+                x = torch.from_numpy(features["ela_noise_512"]).unsqueeze(0).to(self.device)
+                pix_logits, img_logit = self.torch_model(x)
+            elif self.arch == "baseline2_unet":
+                x = torch.from_numpy(features["rgb_512"]).unsqueeze(0).to(self.device)
+                pix_logits, img_logit = self.torch_model(x)
+            else:
+                rgb = torch.from_numpy(features["rgb_512"]).unsqueeze(0).to(self.device)
+                forensic = torch.from_numpy(features["forensic_512"]).unsqueeze(0).to(self.device)
+                pix_logits, img_logit = self.torch_model(rgb, forensic)
+
+            prob_512 = torch.sigmoid(pix_logits)[0, 0].cpu().numpy()
+            img_prob = float(torch.sigmoid(img_logit)[0, 0].cpu().item())
+
+        heatmap_native = np.clip(unletterbox_mask(prob_512, features["letterbox_meta"]), 0.0, 1.0)
+        return heatmap_native, img_prob
+
+    def analyze(self, img: Image.Image) -> dict:
+        """Analyze a PIL receipt image and return scores, verdict, flags, and visual overlays."""
+        rgb = img.convert("RGB")
+        features = extract_all_features(rgb, size=512)
+        heatmap_native, visual_score = self._predict_visual(features)
+        ocr_out = self.ocr.analyze(rgb)
+        fused = fuse_predictions(heatmap_native, visual_score, ocr_out)
+
+        overlay = render_red_overlay(rgb, heatmap_native, fused["suspicious_fields"])
+        ela_uint8 = np.clip(features["ela"] * 255.0, 0, 255).astype(np.uint8)
+        ela_img = Image.fromarray(ela_uint8, mode="RGB")
+
+        return {
+            **fused,
+            "model_backend": self.model_backend,
+            "ocr_backend": ocr_out["backend"],
+            "heatmap": heatmap_native,
+            "overlay_image": overlay,
+            "ela_image": ela_img,
+            "image_size": [rgb.width, rgb.height],
+        }
