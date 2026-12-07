@@ -188,6 +188,11 @@ class TestPaymentSlipForensics(unittest.TestCase):
             self.assertEqual(int(ds[1]["label"]), 1)
             self.assertGreater(float(ds[1]["mask"].max()), 0.5)
 
+            from scripts.run_benchmark import run_benchmark
+
+            md = run_benchmark(samples=2, data_dir=str(out_dir), split="train", device="cpu", ocr_backend="morphology")
+            self.assertIn("data=`converted:train`, n=2", md)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -89,6 +89,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--batch-size", type=int, default=8)
     parser.add_argument("--lr", type=float, default=3e-4)
     parser.add_argument("--out", type=str, default="checkpoints/best.pt", help="Best checkpoint output path")
+    parser.add_argument("--init-from", type=str, default=None, help="Pretrained checkpoint to fine-tune from (weights only, fresh optimizer)")
     parser.add_argument("--resume", action="store_true", help="Resume from <out_stem>_last.pt if present")
     parser.add_argument("--no-amp", action="store_true", help="Disable CUDA fp16 mixed precision")
     parser.add_argument("--seed", type=int, default=42, help="Seed for deterministic train/val split across resumes")
@@ -196,7 +197,14 @@ def main() -> None:
             scaler.load_state_dict(ckpt["scaler_state"])
         start_epoch = int(ckpt.get("epoch", 0)) + 1
         best_val = float(ckpt.get("best_val", float("inf")))
-        print(f"Resumed {args.arch} from {last_path} at epoch {start_epoch} (best_val={best_val:.4f})")
+        print(f"Resumed {args.arch} from {last_path} at epoch {start_epoch} (best_val={best_val:.4f})", flush=True)
+    elif args.init_from:
+        init_path = Path(args.init_from)
+        if not init_path.exists():
+            raise SystemExit(f"--init-from checkpoint not found: {init_path}")
+        state = torch.load(init_path, map_location=device, weights_only=True)
+        model.load_state_dict(state["model_state"] if isinstance(state, dict) and "model_state" in state else state)
+        print(f"Initialized {args.arch} weights from {init_path} for fine-tuning (lr={args.lr})", flush=True)
 
     if start_epoch > args.epochs:
         print(f"Already reached target epochs ({args.epochs}). Best checkpoint: {out_path}")

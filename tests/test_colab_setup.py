@@ -74,7 +74,7 @@ class TestColabSetup(unittest.TestCase):
             check=False,
         )
         self.assertEqual(proc.returncode, 0, msg=proc.stderr)
-        for flag in ("--resume", "--stage-archive", "--no-amp", "--seed", "--arch"):
+        for flag in ("--resume", "--init-from", "--stage-archive", "--no-amp", "--seed", "--arch"):
             self.assertIn(flag, proc.stdout)
         self.assertEqual(
             last_checkpoint_path(Path("checkpoints/proposed_dual_stream.pt")),

@@ -4,9 +4,11 @@
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
 import sys
 import numpy as np
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -44,6 +46,57 @@ def _resolve_device(requested: str) -> str:
     return "cpu"
 
 
+def _load_disk_eval_samples(
+    data_dir: str | Path,
+    split: str | None = "test",
+    samples: int = 80,
+    max_native_side: int = 1024,
+) -> list[tuple[Image.Image, Image.Image, int, dict]]:
+    """Load real dataset samples (e.g. FindItAgain test split) for in-domain benchmarking."""
+    root = Path(data_dir)
+    meta_file = root / "metadata.json"
+    if not meta_file.exists():
+        raise FileNotFoundError(f"Expected metadata.json in {root}")
+
+    records = json.loads(meta_file.read_text(encoding="utf-8"))
+    if split:
+        filtered = [r for r in records if str(r.get("split", "")).lower() == split.lower()]
+        if filtered:
+            records = filtered
+
+    # Balance forged and authentic samples up to `samples` when possible
+    forged = [r for r in records if r.get("tampered")]
+    auth = [r for r in records if not r.get("tampered")]
+    if samples > 0 and len(records) > samples:
+        half = samples // 2
+        picked_f = forged[:half]
+        picked_a = auth[: samples - len(picked_f)]
+        selected = picked_f + picked_a
+    else:
+        selected = forged + auth
+
+    dataset: list[tuple[Image.Image, Image.Image, int, dict]] = []
+    for r in selected:
+        with Image.open(root / r["image"]) as im:
+            img = im.convert("RGB")
+        mask_rel = r.get("mask")
+        if mask_rel and (root / mask_rel).exists():
+            with Image.open(root / mask_rel) as mk:
+                mask = mk.convert("L")
+        else:
+            mask = Image.new("L", img.size, 0)
+
+        if max_native_side and max(img.size) > max_native_side:
+            w, h = img.size
+            scale = max_native_side / float(max(w, h))
+            new_sz = (max(8, int(round(w * scale))), max(8, int(round(h * scale))))
+            img = img.resize(new_sz, resample=Image.Resampling.BILINEAR)
+            mask = mask.resize(new_sz, resample=Image.Resampling.NEAREST)
+
+        dataset.append((img, mask, int(bool(r.get("tampered", False))), r))
+    return dataset
+
+
 def run_benchmark(
     samples: int = 24,
     seed: int = 42,
@@ -52,6 +105,8 @@ def run_benchmark(
     device: str = "auto",
     ocr_backend: str = "auto",
     realistic_flat: bool = False,
+    data_dir: str | None = None,
+    split: str | None = "test",
 ) -> str:
     resolved_device = _resolve_device(device)
     pipe = ReceiptForensicPipeline(
@@ -61,21 +116,25 @@ def run_benchmark(
         device=resolved_device,
     )
 
-    # Pre-generate balanced synthetic test slips once so all compression tiers see identical inputs
-    dataset = []
-    for i in range(samples):
-        is_tampered = (i % 2) == 1
-        attack = ATTACK_TYPES[(i // 2) % len(ATTACK_TYPES)] if is_tampered else None
-        img, mask, meta = generate_receipt_sample(
-            seed=seed + i,
-            tampered=is_tampered,
-            attack_type=attack,
-            realistic_flat=realistic_flat,
-        )
-        dataset.append((img, mask, int(is_tampered), meta))
+    if data_dir:
+        dataset = _load_disk_eval_samples(data_dir, split=split, samples=samples)
+        source_tag = f"{Path(data_dir).name}:{split or 'all'}"
+    else:
+        dataset = []
+        for i in range(samples):
+            is_tampered = (i % 2) == 1
+            attack = ATTACK_TYPES[(i // 2) % len(ATTACK_TYPES)] if is_tampered else None
+            img, mask, meta = generate_receipt_sample(
+                seed=seed + i,
+                tampered=is_tampered,
+                attack_type=attack,
+                realistic_flat=realistic_flat,
+            )
+            dataset.append((img, mask, int(is_tampered), meta))
+        source_tag = "kbz_realistic_flat" if realistic_flat else "kbz_synthetic"
 
     lines = [
-        f"### Compression Degradation Benchmark (`{pipe.model_backend}` + `{pipe.ocr.backend}`, n={samples})",
+        f"### Compression Degradation Benchmark (`{pipe.model_backend}` + `{pipe.ocr.backend}`, data=`{source_tag}`, n={len(dataset)})",
         "",
         "| Compression Tier | ROC-AUC | Accuracy | FPR | Pixel IoU | Pixel F1 |",
         "| :--- | ---: | ---: | ---: | ---: | ---: |",
@@ -115,6 +174,8 @@ def main() -> None:
     parser.add_argument("--device", type=str, default="auto", help="Inference device: auto, cuda, mps, or cpu")
     parser.add_argument("--ocr-backend", type=str, default="auto", choices=["auto", "easyocr", "paddleocr", "morphology"])
     parser.add_argument("--realistic-flat", action="store_true", help="Benchmark on realistic #FFFFFF KBZPay slips")
+    parser.add_argument("--data", type=str, default=None, help="Optional dataset dir with metadata.json (e.g. /content/datasets/finditagain)")
+    parser.add_argument("--split", type=str, default="test", help="Split filter when using --data (e.g. test, val, or empty for all)")
     parser.add_argument("--save-md", type=str, default=None, help="Optional path to save Markdown report")
     args = parser.parse_args()
 
@@ -126,6 +187,8 @@ def main() -> None:
         device=args.device,
         ocr_backend=args.ocr_backend,
         realistic_flat=args.realistic_flat,
+        data_dir=args.data,
+        split=args.split or None,
     )
     print(table)
     if args.save_md:
