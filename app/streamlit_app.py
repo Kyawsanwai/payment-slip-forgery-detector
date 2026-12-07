@@ -23,7 +23,8 @@ from src.pipeline import ReceiptForensicPipeline
 
 @st.cache_resource
 def load_pipeline() -> ReceiptForensicPipeline:
-    return ReceiptForensicPipeline()
+    ckpt = ROOT / "checkpoints" / "proposed_dual_stream.pt"
+    return ReceiptForensicPipeline(checkpoint_path=ckpt if ckpt.exists() else None)
 
 
 def main() -> None:

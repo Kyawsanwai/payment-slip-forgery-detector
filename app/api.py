@@ -33,10 +33,15 @@ STATIC_INDEX = Path(__file__).resolve().parent / "static" / "index.html"
 _PIPELINE: ReceiptForensicPipeline | None = None
 
 
+DEFAULT_CHECKPOINT = ROOT / "checkpoints" / "proposed_dual_stream.pt"
+
+
 def get_pipeline() -> ReceiptForensicPipeline:
     global _PIPELINE
     if _PIPELINE is None:
         ckpt = os.environ.get("FORENSIC_CHECKPOINT")
+        if not ckpt and DEFAULT_CHECKPOINT.exists():
+            ckpt = str(DEFAULT_CHECKPOINT)
         arch = os.environ.get("FORENSIC_ARCH", "proposed_dual_stream")
         _PIPELINE = ReceiptForensicPipeline(checkpoint_path=ckpt, arch=arch)
     return _PIPELINE
