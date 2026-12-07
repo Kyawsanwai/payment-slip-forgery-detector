@@ -84,7 +84,7 @@ class OCRLayoutAnalyzer:
             )
         # Complement word-level EasyOCR boxes with intra-word glyph inspection
         morph = self._analyze_glyph_morphology(img)
-        return self._score_word_rows(boxes, morph)
+        return self._score_word_rows(boxes, morph, img_height=img.height)
 
     def _analyze_paddleocr(self, img: Image.Image) -> dict:
         from paddleocr import PaddleOCR
@@ -109,13 +109,26 @@ class OCRLayoutAnalyzer:
                     }
                 )
         morph = self._analyze_glyph_morphology(img)
-        return self._score_word_rows(boxes, morph)
+        return self._score_word_rows(boxes, morph, img_height=img.height)
 
-    def _score_word_rows(self, word_boxes: list[dict], morph_result: dict) -> dict:
+    def _score_word_rows(
+        self,
+        word_boxes: list[dict],
+        morph_result: dict,
+        img_height: int | None = None,
+    ) -> dict:
         flagged = list(morph_result["suspicious_fields"])
-        # Also detect misaligned multi-box numerical rows returned by OCR engines
+        # Filter to receipt-body boxes with >=2 digits (excludes status bar & currency units like "(Ks)")
+        filtered = []
+        for b in word_boxes:
+            if sum(ch.isdigit() for ch in b.get("text", "")) < 2:
+                continue
+            if img_height and (b["y1"] < int(0.12 * img_height) or b["y2"] > int(0.88 * img_height)):
+                continue
+            filtered.append(b)
+
         rows: list[list[dict]] = []
-        for b in sorted(word_boxes, key=lambda d: (d["y1"] + d["y2"]) * 0.5):
+        for b in sorted(filtered, key=lambda d: (d["y1"] + d["y2"]) * 0.5):
             cy = 0.5 * (b["y1"] + b["y2"])
             h = max(1, b["y2"] - b["y1"])
             placed = False
@@ -132,22 +145,42 @@ class OCRLayoutAnalyzer:
         for r in rows:
             if len(r) < 2:
                 continue
-            hs = np.array([b["y2"] - b["y1"] for b in r], dtype=np.float32)
-            y2s = np.array([b["y2"] for b in r], dtype=np.float32)
-            med_h = float(np.median(hs)) + 1e-5
-            drift = float(np.max(np.abs(y2s - np.median(y2s)))) / med_h
-            h_diff = float(np.max(np.abs(hs - med_h))) / med_h
-            if drift > 0.16 or h_diff > 0.22:
-                bbox = [min(b["x1"] for b in r), min(b["y1"] for b in r), max(b["x2"] for b in r), max(b["y2"] for b in r)]
-                sev = float(np.clip(max(drift * 2.2, h_diff * 1.8), 0.0, 1.0))
-                flagged.append(
-                    {
-                        "bbox": bbox,
-                        "text": " ".join(b["text"] for b in r),
-                        "reason": f"OCR row drift={drift:.2f}h, height_var={h_diff:.2f}h",
-                        "severity": round(sev, 3),
-                    }
-                )
+            r.sort(key=lambda d: d["x1"])
+            row_med_h = float(np.median([max(1, b["y2"] - b["y1"]) for b in r]))
+            # Split into adjacent word groups so left-column and right-column boxes aren't compared
+            segments: list[list[dict]] = [[r[0]]]
+            for b in r[1:]:
+                if (b["x1"] - segments[-1][-1]["x2"]) > max(32.0, 2.2 * row_med_h):
+                    segments.append([b])
+                else:
+                    segments[-1].append(b)
+
+            for seg in segments:
+                if len(seg) < 2:
+                    continue
+                hs = np.array([b["y2"] - b["y1"] for b in seg], dtype=np.float32)
+                y2s = np.array([b["y2"] for b in seg], dtype=np.float32)
+                med_h = float(np.median(hs)) + 1e-5
+                drift_px = float(np.max(y2s) - np.min(y2s))
+                drift = drift_px / med_h
+                h_diff = float(np.max(np.abs(hs - med_h))) / med_h
+                # Threshold above EasyOCR/CRAFT's natural +/-2-3px box jitter under JPEG compression
+                if (drift_px >= 5.0 and drift > 0.24) or h_diff > 0.28:
+                    bbox = [
+                        min(b["x1"] for b in seg),
+                        min(b["y1"] for b in seg),
+                        max(b["x2"] for b in seg),
+                        max(b["y2"] for b in seg),
+                    ]
+                    sev = float(np.clip(max((drift - 0.12) * 2.4, (h_diff - 0.16) * 2.0), 0.0, 1.0))
+                    flagged.append(
+                        {
+                            "bbox": bbox,
+                            "text": " ".join(b["text"] for b in seg),
+                            "reason": f"OCR row drift={drift_px:.1f}px ({drift:.0%}), height_var={h_diff:.0%}",
+                            "severity": round(sev, 3),
+                        }
+                    )
 
         score = max([morph_result["ocr_score"]] + [f["severity"] for f in flagged]) if flagged else 0.0
         return {"ocr_score": round(float(np.clip(score, 0.0, 1.0)), 4), "suspicious_fields": flagged, "backend": self.backend}

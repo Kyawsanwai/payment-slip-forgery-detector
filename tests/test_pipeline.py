@@ -71,6 +71,23 @@ class TestPaymentSlipForensics(unittest.TestCase):
         self.assertLess(res_auth["ocr_score"], 0.30, f"Unexpected false OCR flag: {res_auth}")
         self.assertGreater(res_forged["ocr_score"], res_auth["ocr_score"])
 
+        # Verify EasyOCR word-row scorer ignores status bar, currency units, and +/-2px jitter
+        empty_morph = {"ocr_score": 0.0, "suspicious_fields": [], "backend": "easyocr"}
+        clean_boxes = [
+            {"x1": 24, "y1": 14, "x2": 70, "y2": 32, "text": "08:42"},
+            {"x1": 430, "y1": 12, "x2": 510, "y2": 36, "text": "4G 84%"},
+            {"x1": 150, "y1": 240, "x2": 340, "y2": 286, "text": "-45,000.00"},
+            {"x1": 345, "y1": 264, "x2": 390, "y2": 284, "text": "(Ks)"},
+            {"x1": 260, "y1": 344, "x2": 360, "y2": 364, "text": "07/12/2026"},
+            {"x1": 368, "y1": 345, "x2": 450, "y2": 366, "text": "18:02:47"},
+        ]
+        self.assertEqual(ocr._score_word_rows(clean_boxes, empty_morph, img_height=1080)["ocr_score"], 0.0)
+        drifted_boxes = [
+            {"x1": 260, "y1": 344, "x2": 360, "y2": 364, "text": "07/12/2026"},
+            {"x1": 368, "y1": 336, "x2": 450, "y2": 356, "text": "18:02:47"},
+        ]
+        self.assertGreater(ocr._score_word_rows(drifted_boxes, empty_morph, img_height=1080)["ocr_score"], 0.3)
+
     def test_pipeline_separates_authentic_and_tampered_and_api_handlers(self) -> None:
         pipe = ReceiptForensicPipeline()
         auth_scores = []
