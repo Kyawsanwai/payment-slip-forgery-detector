@@ -45,7 +45,14 @@ class OCRLayoutAnalyzer:
         if self._reader is None:
             import easyocr
 
-            self._reader = easyocr.Reader(["en"], gpu=False, verbose=False)
+            use_gpu = False
+            try:
+                import torch
+
+                use_gpu = bool(torch.cuda.is_available())
+            except ImportError:
+                pass
+            self._reader = easyocr.Reader(["en"], gpu=use_gpu, verbose=False)
         return self._reader
 
     def analyze(self, img: Image.Image) -> dict:

@@ -97,7 +97,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def dice_loss(logits, targets, eps: float = 1e-6):
+def dice_loss(logits, targets, eps: float = 1.0):
     import torch
 
     probs = torch.sigmoid(logits)
@@ -146,9 +146,16 @@ def main() -> None:
         size=512,
         augment_qualities=(None, 90, 75, 50),
         max_samples=args.max_samples,
+        rgb_only=(args.arch == "baseline2_unet"),
     )
     if len(ds) < 2:
         raise SystemExit(f"Need at least 2 samples in {args.data}, found {len(ds)}.")
+
+    pos_count = sum(1 for it in ds.items if it["label"])
+    neg_count = max(1, len(ds.items) - pos_count)
+    img_pos_w = min(6.0, max(1.0, neg_count / float(max(1, pos_count))))
+    img_pos_weight = torch.tensor([img_pos_w], device=device)
+    pix_pos_weight = torch.tensor([8.0], device=device)
 
     val_len = max(1, int(0.2 * len(ds)))
     train_len = len(ds) - val_len
@@ -205,8 +212,8 @@ def main() -> None:
             labels = batch["label"].to(device, non_blocking=True).unsqueeze(1)
             with torch.amp.autocast("cuda", enabled=use_amp):
                 pix_logits, img_logit = forward_batch(model, args.arch, batch, device)
-                loss_pix = 0.5 * F.binary_cross_entropy_with_logits(pix_logits, masks) + 0.5 * dice_loss(pix_logits, masks)
-                loss_img = F.binary_cross_entropy_with_logits(img_logit, labels)
+                loss_pix = 0.5 * F.binary_cross_entropy_with_logits(pix_logits, masks, pos_weight=pix_pos_weight) + 0.5 * dice_loss(pix_logits, masks)
+                loss_img = F.binary_cross_entropy_with_logits(img_logit, labels, pos_weight=img_pos_weight)
                 loss = loss_pix + 0.3 * loss_img
             scaler.scale(loss).backward()
             scaler.step(optimizer)

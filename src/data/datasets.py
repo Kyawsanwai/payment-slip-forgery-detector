@@ -27,11 +27,13 @@ class ReceiptTamperDataset:
         augment_qualities: tuple[int | None, ...] | None = None,
         max_samples: int | None = None,
         max_native_side: int | None = 1024,
+        rgb_only: bool = False,
     ) -> None:
         self.root = Path(root_dir)
         self.size = size
         self.augment_qualities = augment_qualities
         self.max_native_side = max_native_side
+        self.rgb_only = rgb_only
         self.items = self._discover_items()
         if max_samples is not None:
             self.items = self.items[:max_samples]
@@ -95,15 +97,26 @@ class ReceiptTamperDataset:
             if q is not None:
                 img, mask = recompress_pair(img, mask, quality=q)
 
-        feats = extract_all_features(img, size=self.size)
+        if self.rgb_only:
+            rgb_native = np.asarray(img, dtype=np.float32) / 255.0
+            rgb_lb, _ = letterbox_512(rgb_native, size=self.size)
+            rgb_512 = np.transpose(rgb_lb, (2, 0, 1)).astype(np.float32)
+            ela_noise_512 = np.zeros((1, 1, 1), dtype=np.float32)
+            forensic_512 = np.zeros((1, 1, 1), dtype=np.float32)
+        else:
+            feats = extract_all_features(img, size=self.size)
+            rgb_512 = feats["rgb_512"]
+            ela_noise_512 = feats["ela_noise_512"]
+            forensic_512 = feats["forensic_512"]
+
         mask_arr = (np.asarray(mask, dtype=np.float32) > 127.5).astype(np.float32)
         mask_512, _ = letterbox_512(mask_arr, size=self.size, nearest=True)
         label = int(rec["label"] or (mask_arr.max() > 0.5))
 
         return {
-            "rgb": feats["rgb_512"],
-            "ela_noise": feats["ela_noise_512"],
-            "forensic": feats["forensic_512"],
+            "rgb": rgb_512,
+            "ela_noise": ela_noise_512,
+            "forensic": forensic_512,
             "mask": mask_512[None, :, :].astype(np.float32),
             "label": np.float32(label),
             "path": str(rec["image"]),

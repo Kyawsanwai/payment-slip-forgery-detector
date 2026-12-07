@@ -29,20 +29,49 @@ CONDITIONS = (
 )
 
 
+def _resolve_device(requested: str) -> str:
+    if requested != "auto":
+        return requested
+    try:
+        import torch
+
+        if torch.cuda.is_available():
+            return "cuda"
+        if torch.backends.mps.is_available():
+            return "mps"
+    except ImportError:
+        pass
+    return "cpu"
+
+
 def run_benchmark(
     samples: int = 24,
     seed: int = 42,
     checkpoint: str | None = None,
     arch: str = "proposed_dual_stream",
+    device: str = "auto",
+    ocr_backend: str = "auto",
+    realistic_flat: bool = False,
 ) -> str:
-    pipe = ReceiptForensicPipeline(checkpoint_path=checkpoint, arch=arch)
+    resolved_device = _resolve_device(device)
+    pipe = ReceiptForensicPipeline(
+        checkpoint_path=checkpoint,
+        arch=arch,
+        ocr_backend=ocr_backend,
+        device=resolved_device,
+    )
 
     # Pre-generate balanced synthetic test slips once so all compression tiers see identical inputs
     dataset = []
     for i in range(samples):
         is_tampered = (i % 2) == 1
         attack = ATTACK_TYPES[(i // 2) % len(ATTACK_TYPES)] if is_tampered else None
-        img, mask, meta = generate_receipt_sample(seed=seed + i, tampered=is_tampered, attack_type=attack)
+        img, mask, meta = generate_receipt_sample(
+            seed=seed + i,
+            tampered=is_tampered,
+            attack_type=attack,
+            realistic_flat=realistic_flat,
+        )
         dataset.append((img, mask, int(is_tampered), meta))
 
     lines = [
@@ -83,10 +112,21 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--checkpoint", type=str, default=None, help="Optional trained PyTorch checkpoint")
     parser.add_argument("--arch", type=str, default="proposed_dual_stream")
+    parser.add_argument("--device", type=str, default="auto", help="Inference device: auto, cuda, mps, or cpu")
+    parser.add_argument("--ocr-backend", type=str, default="auto", choices=["auto", "easyocr", "paddleocr", "morphology"])
+    parser.add_argument("--realistic-flat", action="store_true", help="Benchmark on realistic #FFFFFF KBZPay slips")
     parser.add_argument("--save-md", type=str, default=None, help="Optional path to save Markdown report")
     args = parser.parse_args()
 
-    table = run_benchmark(samples=args.samples, seed=args.seed, checkpoint=args.checkpoint, arch=args.arch)
+    table = run_benchmark(
+        samples=args.samples,
+        seed=args.seed,
+        checkpoint=args.checkpoint,
+        arch=args.arch,
+        device=args.device,
+        ocr_backend=args.ocr_backend,
+        realistic_flat=args.realistic_flat,
+    )
     print(table)
     if args.save_md:
         Path(args.save_md).write_text(table + "\n", encoding="utf-8")
