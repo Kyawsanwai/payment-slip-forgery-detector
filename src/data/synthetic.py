@@ -86,19 +86,27 @@ def _render_kbz_style_receipt(
     width: int = 540,
     height: int = 1080,
     amount_val: float | None = None,
+    realistic_flat: bool = False,
 ) -> tuple[Image.Image, dict]:
-    """Render an anonymized KBZPay-style mobile payment slip (0% real customer data)."""
-    kbz_blue = (11, 88, 168)
-    img = Image.new("RGB", (width, height), (250, 251, 253))
+    """Render an anonymized KBZPay-style mobile payment slip (0% real customer data).
 
-    # Subtle security micro-texture across full slip background below status bar
-    arr = np.asarray(img, dtype=np.float32)
-    yy, xx = np.mgrid[0:height, 0:width]
-    in_body = (yy >= 48) & (yy <= height - 8) & (xx >= 8) & (xx <= width - 8)
-    wave = 7.0 * np.sin(2.0 * np.pi * (xx + yy) / 14.0) * np.cos(2.0 * np.pi * (xx - yy) / 18.0)
-    for c in range(3):
-        arr[:, :, c] = np.where(in_body, np.clip(arr[:, :, c] + wave, 0.0, 255.0), arr[:, :, c])
-    img = Image.fromarray(arr.astype(np.uint8), mode="RGB")
+    When realistic_flat=True, uses a pure #FFFFFF background (no synthetic guilloche
+    texture) and varies phone screenshot resolution so neural networks learn real
+    compression, font, and layout cues rather than synthetic background shortcuts.
+    """
+    kbz_blue = (11, 88, 168)
+    bg_color = (255, 255, 255) if realistic_flat else (250, 251, 253)
+    img = Image.new("RGB", (width, height), bg_color)
+
+    if not realistic_flat:
+        # Subtle security micro-texture for zero-training heuristic demos
+        arr = np.asarray(img, dtype=np.float32)
+        yy, xx = np.mgrid[0:height, 0:width]
+        in_body = (yy >= 48) & (yy <= height - 8) & (xx >= 8) & (xx <= width - 8)
+        wave = 7.0 * np.sin(2.0 * np.pi * (xx + yy) / 14.0) * np.cos(2.0 * np.pi * (xx - yy) / 18.0)
+        for c in range(3):
+            arr[:, :, c] = np.where(in_body, np.clip(arr[:, :, c] + wave, 0.0, 255.0), arr[:, :, c])
+        img = Image.fromarray(arr.astype(np.uint8), mode="RGB")
     draw = ImageDraw.Draw(img)
 
     # Top blue mobile status bar
@@ -203,6 +211,16 @@ def _render_kbz_style_receipt(
     sv_bw = draw.textlength(sv_txt, font=f_btn)
     draw.text(((width - sv_bw) / 2, 980), sv_txt, fill=(65, 68, 74), font=f_btn)
 
+    if realistic_flat:
+        scale = rng.choice([1.0, 1.3333333])
+        if scale > 1.01:
+            new_w, new_h = int(round(width * scale)), int(round(height * scale))
+            img = img.resize((new_w, new_h), resample=Image.Resampling.LANCZOS)
+            for info in fields.values():
+                info["bbox"] = [int(round(v * scale)) for v in info["bbox"]]
+                info["xy"] = [int(round(v * scale)) for v in info["xy"]]
+                info["font_size"] = int(round(info["font_size"] * scale))
+
     base_jpeg = recompress_jpeg(img, quality=92, subsampling=2)
     return base_jpeg, fields
 
@@ -290,6 +308,16 @@ def _render_generic_receipt(
         y += 72
 
     draw.text((58, height - 102), "Verification Ref: AUTO-SYNTHETIC-TEST-SLIP", fill=(148, 163, 184), font=f_small)
+    if realistic_flat:
+        scale = rng.choice([1.0, 1.3333333])
+        if scale > 1.01:
+            new_w, new_h = int(round(width * scale)), int(round(height * scale))
+            img = img.resize((new_w, new_h), resample=Image.Resampling.LANCZOS)
+            for info in fields.values():
+                info["bbox"] = [int(round(v * scale)) for v in info["bbox"]]
+                info["xy"] = [int(round(v * scale)) for v in info["xy"]]
+                info["font_size"] = int(round(info["font_size"] * scale))
+
     base_jpeg = recompress_jpeg(img, quality=92, subsampling=2)
     return base_jpeg, fields
 
@@ -300,6 +328,7 @@ def _apply_tamper(
     attack_type: str,
     rng: random.Random,
     is_kbz: bool,
+    realistic_flat: bool = False,
 ) -> tuple[Image.Image, Image.Image, str]:
     img = base_img.copy()
     mask = Image.new("L", img.size, 0)
@@ -366,7 +395,8 @@ def _apply_tamper(
 
     elif attack_type == "splicing":
         pw, ph = box[2] - box[0], box[3] - box[1]
-        donor = Image.new("RGB", (pw, ph), (235, 243, 255))
+        donor_bg = (253, 254, 255) if realistic_flat else (235, 243, 255)
+        donor = Image.new("RGB", (pw, ph), donor_bg)
         d_draw = ImageDraw.Draw(donor)
         new_val = rng.choice([850000, 990000, 1450000])
         forged_amt = f"-{new_val:,.2f}" if is_kbz else f"-{new_val:,} MMK"
@@ -378,7 +408,8 @@ def _apply_tamper(
     elif attack_type == "inpainting":
         region = img.crop(box).filter(ImageFilter.GaussianBlur(radius=6.0))
         r_arr = np.asarray(region, dtype=np.float32)
-        smooth_fill = np.clip(0.25 * r_arr + 0.75 * np.array([239.0, 245.0, 254.0]), 0, 255).astype(np.uint8)
+        fill_rgb = np.array([254.0, 254.0, 255.0]) if realistic_flat else np.array([239.0, 245.0, 254.0])
+        smooth_fill = np.clip(0.25 * r_arr + 0.75 * fill_rgb, 0, 255).astype(np.uint8)
         img.paste(Image.fromarray(smooth_fill), (box[0], box[1]))
         f_forged = _load_font(int(round(fsize * 1.12)), bold=fbold)
         tx, ty = finfo["xy"]
@@ -399,13 +430,14 @@ def generate_receipt_sample(
     tampered: bool = False,
     attack_type: str | None = None,
     template: str = "kbz_style",
+    realistic_flat: bool = False,
 ) -> tuple[Image.Image, Image.Image, dict]:
     """Generate a single synthetic receipt, its pixel mask, and metadata."""
     rng = random.Random(seed)
     use_kbz = (template == "kbz_style") or (template == "all" and (seed % 2 == 0))
 
     if use_kbz:
-        base_img, fields = _render_kbz_style_receipt(rng)
+        base_img, fields = _render_kbz_style_receipt(rng, realistic_flat=realistic_flat)
         wallet_name = "KBZPay Mock (0% Real Data)"
     else:
         theme = WALLET_THEMES[seed % len(WALLET_THEMES)]
@@ -418,6 +450,7 @@ def generate_receipt_sample(
             "seed": seed,
             "wallet": wallet_name,
             "template": "kbz_style" if use_kbz else "generic",
+            "realistic_flat": realistic_flat,
             "tampered": False,
             "attack_type": "authentic",
             "tampered_field": None,
@@ -426,11 +459,14 @@ def generate_receipt_sample(
         return base_img, mask, meta
 
     chosen_attack = attack_type or ATTACK_TYPES[seed % len(ATTACK_TYPES)]
-    forged_img, mask, target_field = _apply_tamper(base_img, fields, chosen_attack, rng, is_kbz=use_kbz)
+    forged_img, mask, target_field = _apply_tamper(
+        base_img, fields, chosen_attack, rng, is_kbz=use_kbz, realistic_flat=realistic_flat
+    )
     meta = {
         "seed": seed,
         "wallet": wallet_name,
         "template": "kbz_style" if use_kbz else "generic",
+        "realistic_flat": realistic_flat,
         "tampered": True,
         "attack_type": chosen_attack,
         "tampered_field": target_field,
@@ -444,6 +480,7 @@ def generate_dataset(
     count: int = 300,
     seed: int = 42,
     template: str = "kbz_style",
+    realistic_flat: bool = False,
 ) -> Path:
     """Generate a balanced synthetic dataset (50% authentic, 50% forged across 4 attacks)."""
     root = Path(out_dir)
@@ -461,6 +498,7 @@ def generate_dataset(
             tampered=is_tampered,
             attack_type=attack,
             template=template,
+            realistic_flat=realistic_flat,
         )
         stem = f"slip_{i:04d}_{meta['attack_type']}"
         img_rel = f"images/{stem}.jpg"

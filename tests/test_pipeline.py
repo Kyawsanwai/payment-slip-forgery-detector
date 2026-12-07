@@ -122,7 +122,13 @@ class TestPaymentSlipForensics(unittest.TestCase):
 
     def test_cli_help_entrypoints(self) -> None:
         root = Path(__file__).resolve().parents[1]
-        for rel in ("scripts/generate_dataset.py", "scripts/run_benchmark.py", "scripts/train.py", "app/api.py"):
+        for rel in (
+            "scripts/generate_dataset.py",
+            "scripts/prepare_finditagain.py",
+            "scripts/run_benchmark.py",
+            "scripts/train.py",
+            "app/api.py",
+        ):
             proc = subprocess.run(
                 [sys.executable, str(root / rel), "--help"],
                 capture_output=True,
@@ -130,6 +136,48 @@ class TestPaymentSlipForensics(unittest.TestCase):
                 check=False,
             )
             self.assertEqual(proc.returncode, 0, msg=f"{rel} --help failed: {proc.stderr}")
+
+    def test_realistic_flat_kbz_and_finditagain_converter(self) -> None:
+        from PIL import Image
+        from scripts.prepare_finditagain import convert_finditagain, rasterize_via_forgery_mask
+
+        img, mask, meta = generate_receipt_sample(seed=5, tampered=True, attack_type="splicing", realistic_flat=True)
+        self.assertTrue(meta["realistic_flat"])
+        self.assertEqual(img.size, mask.size)
+        self.assertGreater(int((np.asarray(mask) > 127).sum()), 100)
+
+        # Verify FindItAgain VIA rect + polygon rasterization & unmodified donor exclusion
+        via_json = (
+            '{"regions": ['
+            '{"shape_attributes": {"name": "rect", "x": 10, "y": 10, "width": 20, "height": 15}, '
+            '"region_attributes": {"Modified area": "yes"}},'
+            '{"shape_attributes": {"name": "rect", "x": 50, "y": 50, "width": 20, "height": 15}, '
+            '"region_attributes": {"Original area": "yes"}}'
+            "]}"
+        )
+        m = np.asarray(rasterize_via_forgery_mask((100, 100), via_json))
+        self.assertEqual(int(m[15, 15]), 255)
+        self.assertEqual(int(m[55, 55]), 0)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_p = Path(tmp)
+            src = tmp_p / "raw"
+            (src / "train").mkdir(parents=True)
+            Image.new("RGB", (100, 100), (255, 255, 255)).save(src / "train" / "r1.png")
+            Image.new("RGB", (100, 100), (255, 255, 255)).save(src / "train" / "r2.png")
+            (src / "train.txt").write_text(
+                "image,digital annotation,handwritten annotation,forged,forgery annotations\n"
+                "r1.png,0,0,0,0\n"
+                f'r2.png,1,0,1,"{via_json.replace(chr(34), chr(34) * 2)}"\n',
+                encoding="utf-8",
+            )
+            out_dir = tmp_p / "converted"
+            convert_finditagain(src, out_dir, splits=("train",))
+            ds = ReceiptTamperDataset(out_dir, size=512)
+            self.assertEqual(len(ds), 2)
+            self.assertEqual(int(ds[0]["label"]), 0)
+            self.assertEqual(int(ds[1]["label"]), 1)
+            self.assertGreater(float(ds[1]["mask"].max()), 0.5)
 
 
 if __name__ == "__main__":
