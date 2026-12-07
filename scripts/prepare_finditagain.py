@@ -8,6 +8,7 @@ by `src.data.datasets.ReceiptTamperDataset` and `scripts/train.py`.
 from __future__ import annotations
 
 import argparse
+import ast
 import csv
 import json
 from pathlib import Path
@@ -49,8 +50,10 @@ def rasterize_via_forgery_mask(size: tuple[int, int], annotation_raw: str) -> Im
     try:
         parsed = json.loads(raw)
     except json.JSONDecodeError:
-        # Handle single-quoted JSON occasionally found in CSV exports
-        parsed = json.loads(raw.replace("'", '"'))
+        try:
+            parsed = ast.literal_eval(raw)
+        except (ValueError, SyntaxError):
+            parsed = json.loads(raw.replace("'", '"'))
 
     regions = parsed.get("regions", []) if isinstance(parsed, dict) else parsed
     if isinstance(regions, dict):
@@ -97,7 +100,7 @@ def _find_image_file(src_root: Path, split_name: str, filename: str) -> Path | N
     if direct.exists():
         return direct
     for cand in src_root.rglob(Path(filename).name):
-        if cand.is_file():
+        if cand.is_file() and "__MACOSX" not in cand.parts and not cand.name.startswith("._"):
             return cand
     return None
 
@@ -115,6 +118,8 @@ def convert_finditagain(src_dir: str | Path, out_dir: str | Path, splits: tuple[
     index_root = src_root
     if not any((src_root / f"{s}.txt").exists() for s in splits):
         for cand in src_root.rglob("train.txt"):
+            if "__MACOSX" in cand.parts or cand.name.startswith("._"):
+                continue
             index_root = cand.parent
             break
 

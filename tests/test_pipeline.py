@@ -159,6 +159,15 @@ class TestPaymentSlipForensics(unittest.TestCase):
         self.assertEqual(int(m[15, 15]), 255)
         self.assertEqual(int(m[55, 55]), 0)
 
+        # Verify real FindItAgain Python-dict syntax with True/False booleans
+        py_dict_via = (
+            "{'filename': 'X00016469622.png', 'regions': ["
+            "{'shape_attributes': {'name': 'rect', 'x': 20, 'y': 20, 'width': 15, 'height': 15}, "
+            "'region_attributes': {'Modified area': {'CPI': True}}}]}"
+        )
+        m2 = np.asarray(rasterize_via_forgery_mask((100, 100), py_dict_via))
+        self.assertEqual(int(m2[25, 25]), 255)
+
         with tempfile.TemporaryDirectory() as tmp:
             tmp_p = Path(tmp)
             src = tmp_p / "raw"
