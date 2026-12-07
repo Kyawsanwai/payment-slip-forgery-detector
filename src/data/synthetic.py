@@ -1,7 +1,8 @@
 """Anonymized synthetic mobile e-wallet receipt generator with pixel-level tamper masks.
 
-Generates 0% real customer data across fictional wallet themes and applies the four
-thesis forgery modes: text_replacement, copy_move, splicing, and inpainting.
+Generates 0% real customer data (default: KBZPay-style mobile receipt layout, plus
+optional generic multi-wallet templates) and applies the four thesis forgery modes:
+text_replacement, copy_move, splicing, and inpainting.
 """
 
 from __future__ import annotations
@@ -20,6 +21,17 @@ WALLET_THEMES = (
     {"name": "PayWave Demo", "bg": (244, 247, 252), "header": (24, 90, 219), "accent": (16, 148, 86)},
     {"name": "KPay Sandbox", "bg": (245, 248, 246), "header": (14, 116, 144), "accent": (15, 118, 110)},
     {"name": "MetroWallet Test", "bg": (248, 246, 252), "header": (79, 70, 229), "accent": (22, 163, 74)},
+)
+
+_SYNTHETIC_NAMES = (
+    "Aung Min",
+    "Su Hlaing",
+    "Kyaw Zin",
+    "May Thandar",
+    "Htet Aung",
+    "Nandar Win",
+    "Thura Lin",
+    "Ei Mon",
 )
 
 _REGULAR_CANDIDATES = (
@@ -52,7 +64,150 @@ def _text_box(draw: ImageDraw.ImageDraw, xy: tuple[int, int], text: str, font) -
     return int(x0), int(y0), int(x1), int(y1)
 
 
-def _render_base_receipt(
+def _draw_synthetic_qr(draw: ImageDraw.ImageDraw, x0: int, y0: int, size: int, rng: random.Random) -> None:
+    """Draw a deterministic synthetic 21x21 QR-like matrix (0% real payment payload)."""
+    n = 21
+    cell = size // n
+    # Finder squares (top-left, top-right, bottom-left)
+    for fx, fy in ((0, 0), (n - 7, 0), (0, n - 7)):
+        draw.rectangle([x0 + fx * cell, y0 + fy * cell, x0 + (fx + 7) * cell, y0 + (fy + 7) * cell], fill=(20, 20, 20))
+        draw.rectangle([x0 + (fx + 1) * cell, y0 + (fy + 1) * cell, x0 + (fx + 6) * cell, y0 + (fy + 6) * cell], fill=(255, 255, 255))
+        draw.rectangle([x0 + (fx + 2) * cell, y0 + (fy + 2) * cell, x0 + (fx + 5) * cell, y0 + (fy + 5) * cell], fill=(20, 20, 20))
+
+    for r in range(n):
+        for c in range(n):
+            in_finder = (r < 8 and c < 8) or (r < 8 and c >= n - 8) or (r >= n - 8 and c < 8)
+            if not in_finder and rng.random() < 0.48:
+                draw.rectangle([x0 + c * cell, y0 + r * cell, x0 + (c + 1) * cell, y0 + (r + 1) * cell], fill=(20, 20, 20))
+
+
+def _render_kbz_style_receipt(
+    rng: random.Random,
+    width: int = 540,
+    height: int = 1080,
+    amount_val: float | None = None,
+) -> tuple[Image.Image, dict]:
+    """Render an anonymized KBZPay-style mobile payment slip (0% real customer data)."""
+    kbz_blue = (11, 88, 168)
+    img = Image.new("RGB", (width, height), (250, 251, 253))
+
+    # Subtle security micro-texture across full slip background below status bar
+    arr = np.asarray(img, dtype=np.float32)
+    yy, xx = np.mgrid[0:height, 0:width]
+    in_body = (yy >= 48) & (yy <= height - 8) & (xx >= 8) & (xx <= width - 8)
+    wave = 7.0 * np.sin(2.0 * np.pi * (xx + yy) / 14.0) * np.cos(2.0 * np.pi * (xx - yy) / 18.0)
+    for c in range(3):
+        arr[:, :, c] = np.where(in_body, np.clip(arr[:, :, c] + wave, 0.0, 255.0), arr[:, :, c])
+    img = Image.fromarray(arr.astype(np.uint8), mode="RGB")
+    draw = ImageDraw.Draw(img)
+
+    # Top blue mobile status bar
+    draw.rectangle([0, 0, width, 46], fill=kbz_blue)
+    f_stat = _load_font(16, bold=True)
+    draw.text((24, 14), f"{rng.randint(8, 21):02d}:{rng.randint(10, 59):02d}", fill=(255, 255, 255), font=f_stat)
+    draw.text((width - 110, 14), "4G  84%", fill=(255, 255, 255), font=f_stat)
+
+    # Centered blue checkmark circle + "Payment Successful"
+    cx, cy, r = width // 2, 134, 38
+    draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=kbz_blue)
+    draw.line([(cx - 16, cy + 2), (cx - 4, cy + 14), (cx + 18, cy - 12)], fill=(255, 255, 255), width=5)
+
+    f_ok = _load_font(22, bold=False)
+    ok_txt = "Payment Successful"
+    ok_w = draw.textlength(ok_txt, font=f_ok)
+    draw.text(((width - ok_w) / 2, 188), ok_txt, fill=(43, 96, 142), font=f_ok)
+
+    # Centered large hero amount: "-45,000.00 (Ks)"
+    if amount_val is None:
+        amount_val = float(rng.choice([1000, 5000, 15000, 25500, 45000, 85000, 120500, 250000]))
+    amt_num = f"-{amount_val:,.2f}"
+    f_hero = _load_font(46, bold=False)
+    f_unit = _load_font(18, bold=False)
+    num_w = draw.textlength(amt_num, font=f_hero)
+    unit_w = draw.textlength(" (Ks)", font=f_unit)
+    amt_x = int((width - (num_w + unit_w)) / 2)
+    amt_y = 236
+    draw.text((amt_x, amt_y), amt_num, fill=(20, 20, 20), font=f_hero)
+    draw.text((amt_x + int(num_w) + 4, amt_y + 24), "(Ks)", fill=(65, 65, 65), font=f_unit)
+    amt_bbox = _text_box(draw, (amt_x, amt_y), amt_num, f_hero)
+
+    # Thin divider line below hero amount
+    draw.line([(44, 316), (width - 44, 316)], fill=(230, 233, 238), width=1)
+
+    # 6-row key-value detail table (left gray label, right-aligned dark value)
+    day = rng.randint(1, 28)
+    month = rng.randint(1, 12)
+    hh = rng.randint(8, 22)
+    mm = rng.randint(10, 59)
+    ss = rng.randint(10, 59)
+    ts_str = f"{day:02d}/{month:02d}/2026 {hh:02d}:{mm:02d}:{ss:02d}"
+    txn_str = "0100" + "".join(str(rng.randint(0, 9)) for _ in range(16))
+    tx_type = rng.choice(["Transfer", "Payment", "Quick Pay"])
+    recipient = f"{rng.choice(_SYNTHETIC_NAMES)} (******{rng.randint(1000, 9999)})"
+    row_amt = f"{amt_num} Ks"
+    note_str = rng.choice(["Bill", "Order", "Payment", "Delivery"])
+
+    f_lbl = _load_font(18, bold=False)
+    f_val = _load_font(19, bold=False)
+    rows = [
+        ("Transaction Time", ts_str, "timestamp"),
+        ("Transaction No", txn_str, "transaction_id"),
+        ("Transaction Type", tx_type, "tx_type"),
+        ("Transfer To", recipient, "recipient"),
+        ("Amount", row_amt, "row_amount"),
+        ("Notes", note_str, "note"),
+    ]
+
+    fields: dict[str, dict] = {
+        "amount": {"text": amt_num, "bbox": list(amt_bbox), "xy": [amt_x, amt_y], "font_size": 46, "bold": False},
+    }
+    y = 344
+    right_margin = width - 44
+    for label, val, key in rows:
+        draw.text((44, y), label, fill=(140, 145, 152), font=f_lbl)
+        vw = draw.textlength(val, font=f_val)
+        vx = int(right_margin - vw)
+        draw.text((vx, y), val, fill=(40, 44, 52), font=f_val)
+        fields[key] = {
+            "text": val,
+            "bbox": list(_text_box(draw, (vx, y), val, f_val)),
+            "xy": [vx, y],
+            "font_size": 19,
+            "bold": False,
+        }
+        y += 46
+
+    # Bottom verification block: anonymized KPay-style badge + synthetic QR code
+    badge_x, badge_y, badge_s = 148, 706, 98
+    draw.rounded_rectangle([badge_x, badge_y, badge_x + badge_s, badge_y + badge_s], radius=18, fill=kbz_blue)
+    draw.text((badge_x + 15, badge_y + 20), "KBZ", fill=(255, 255, 255), font=_load_font(26, bold=True))
+    draw.text((badge_x + 24, badge_y + 52), "Mock", fill=(219, 234, 254), font=_load_font(20, bold=False))
+
+    draw.line([(width // 2, badge_y + 8), (width // 2, badge_y + badge_s - 8)], fill=(224, 228, 234), width=1)
+    _draw_synthetic_qr(draw, width // 2 + 24, badge_y, badge_s, rng)
+
+    cap_txt = "Scan to verify payment"
+    f_cap = _load_font(16, bold=False)
+    cap_w = draw.textlength(cap_txt, font=f_cap)
+    draw.text(((width - cap_w) / 2, badge_y + badge_s + 16), cap_txt, fill=(43, 96, 142), font=f_cap)
+
+    # Bottom buttons: OK (blue) and Save E-receipt (light gray)
+    btn_x0, btn_x1 = 138, width - 138
+    draw.rounded_rectangle([btn_x0, 888, btn_x1, 942], radius=8, fill=kbz_blue)
+    f_btn = _load_font(22, bold=False)
+    ok_bw = draw.textlength("OK", font=f_btn)
+    draw.text(((width - ok_bw) / 2, 902), "OK", fill=(255, 255, 255), font=f_btn)
+
+    draw.rounded_rectangle([btn_x0, 966, btn_x1, 1020], radius=8, fill=(236, 236, 238))
+    sv_txt = "Save E-receipt"
+    sv_bw = draw.textlength(sv_txt, font=f_btn)
+    draw.text(((width - sv_bw) / 2, 980), sv_txt, fill=(65, 68, 74), font=f_btn)
+
+    base_jpeg = recompress_jpeg(img, quality=92, subsampling=2)
+    return base_jpeg, fields
+
+
+def _render_generic_receipt(
     rng: random.Random,
     theme: dict,
     width: int = 540,
@@ -62,7 +217,6 @@ def _render_base_receipt(
     img = Image.new("RGB", (width, height), theme["bg"])
     draw = ImageDraw.Draw(img)
 
-    # Top colored banner + centered receipt card with subtle e-wallet guilloche security pattern
     draw.rectangle([0, 0, width, 165], fill=theme["header"])
     card = (28, 110, width - 28, height - 45)
     draw.rounded_rectangle(card, radius=20, fill=(248, 249, 252), outline=(224, 229, 238), width=2)
@@ -85,8 +239,6 @@ def _render_base_receipt(
 
     draw.text((40, 34), theme["name"], fill=(255, 255, 255), font=f_title)
     draw.text((40, 70), "Synthetic Payment Receipt (0% Real Data)", fill=(219, 234, 254), font=f_small)
-
-    # Status pill
     draw.rounded_rectangle([185, 136, 355, 174], radius=18, fill=(232, 250, 240))
     draw.text((206, 145), "Transfer Success", fill=theme["accent"], font=f_sub)
 
@@ -119,31 +271,26 @@ def _render_base_receipt(
         ("Note", note_str, "note"),
     ]
 
-    fields: dict[str, dict] = {"amount": {"text": amount_str, "bbox": list(amt_bbox), "xy": list(amt_xy)}}
+    fields: dict[str, dict] = {
+        "amount": {"text": amount_str, "bbox": list(amt_bbox), "xy": list(amt_xy), "font_size": 42, "bold": True},
+    }
     y = 318
     for label, val, key in rows:
         draw.text((58, y), label, fill=(107, 114, 128), font=f_lbl)
         vx = 250
         draw.text((vx, y), val, fill=(17, 24, 39), font=f_val)
-        fields[key] = {"text": val, "bbox": list(_text_box(draw, (vx, y), val, f_val)), "xy": [vx, y]}
+        fields[key] = {
+            "text": val,
+            "bbox": list(_text_box(draw, (vx, y), val, f_val)),
+            "xy": [vx, y],
+            "font_size": 20,
+            "bold": True,
+        }
         draw.line([(58, y + 48), (width - 58, y + 48)], fill=(241, 245, 249), width=1)
         y += 72
 
-    draw.text(
-        (58, height - 102),
-        "Verification Ref: AUTO-SYNTHETIC-TEST-SLIP",
-        fill=(148, 163, 184),
-        font=f_small,
-    )
-
-    # Subtle realistic sensor/render grain so uniform areas aren't zero-variance synthetic flats
-    arr = np.asarray(img, dtype=np.int16)
-    np_rng = np.random.default_rng(rng.randint(0, 2**31 - 1))
-    noise = np_rng.integers(-2, 3, size=arr.shape, dtype=np.int16)
-    noisy_img = Image.fromarray(np.clip(arr + noise, 0, 255).astype(np.uint8), mode="RGB")
-
-    # Initial wallet export JPEG compression (authentic single-compression baseline)
-    base_jpeg = recompress_jpeg(noisy_img, quality=92, subsampling=2)
+    draw.text((58, height - 102), "Verification Ref: AUTO-SYNTHETIC-TEST-SLIP", fill=(148, 163, 184), font=f_small)
+    base_jpeg = recompress_jpeg(img, quality=92, subsampling=2)
     return base_jpeg, fields
 
 
@@ -152,7 +299,7 @@ def _apply_tamper(
     fields: dict,
     attack_type: str,
     rng: random.Random,
-    theme: dict,
+    is_kbz: bool,
 ) -> tuple[Image.Image, Image.Image, str]:
     img = base_img.copy()
     mask = Image.new("L", img.size, 0)
@@ -165,80 +312,78 @@ def _apply_tamper(
     elif attack_type == "copy_move":
         target_field = rng.choice(["transaction_id", "timestamp"])
 
-    x0, y0, x1, y1 = fields[target_field]["bbox"]
-    pad_x, pad_y = 18, 16
+    finfo = fields[target_field]
+    x0, y0, x1, y1 = finfo["bbox"]
+    pad_x, pad_y = 18, 14
     box = (
-        max(38, x0 - pad_x),
-        max(186, y0 - pad_y),
-        min(img.width - 38, x1 + pad_x),
-        min(img.height - 62, y1 + pad_y),
+        max(32, x0 - pad_x),
+        max(210, y0 - pad_y),
+        min(img.width - 32, x1 + pad_x),
+        min(img.height - 180, y1 + pad_y),
     )
 
+    fsize = int(finfo["font_size"])
+    fbold = bool(finfo["bold"])
+
     if attack_type == "text_replacement":
-        # Paint flat color-picked rectangle (erasing security micro-texture) + draw shifted/mismatched digits
         is_amt = target_field == "amount"
-        orig_text = fields[target_field]["text"]
+        orig_text = finfo["text"]
+        f_norm = _load_font(fsize, bold=fbold)
+        f_bad = _load_font(int(round(fsize * 1.20)), bold=fbold)
+        draw.rectangle(box, fill=(255, 255, 255))
+        tx, ty = finfo["xy"]
         if is_amt:
             new_val = rng.choice([750000, 880000, 950000, 1250000])
-            new_text = f"-{new_val:,} MMK"
-            f_norm = _load_font(42, bold=True)
-            f_bad = _load_font(50, bold=True)
-            draw.rectangle(box, fill=(254, 254, 255))
-            tx, ty = fields["amount"]["xy"]
+            new_text = f"-{new_val:,.2f}" if is_kbz else f"-{new_val:,} MMK"
             draw.text((tx, ty - 5), new_text[:4], fill=(15, 20, 35), font=f_bad)
             prefix_w = draw.textlength(new_text[:4], font=f_bad)
-            draw.text((tx + int(prefix_w) + 2, ty + 2), new_text[4:], fill=(17, 24, 39), font=f_norm)
+            draw.text((tx + int(prefix_w) + 2, ty + 2), new_text[4:], fill=(20, 22, 30), font=f_norm)
             nb = _text_box(draw, (tx, ty - 5), new_text, f_bad)
             tbox = (min(box[0], nb[0] - 4), min(box[1], nb[1] - 4), max(box[2], nb[2] + 4), max(box[3], nb[3] + 4))
             mask_draw.rectangle(tbox, fill=255)
         else:
-            f_norm = _load_font(20, bold=True)
-            f_bad = _load_font(25, bold=True)
-            draw.rectangle(box, fill=(254, 254, 255))
-            tx, ty = fields[target_field]["xy"]
             split = max(3, len(orig_text) // 2)
             forged_tail = "".join(str(rng.randint(0, 9)) if c.isdigit() else c for c in orig_text[split:])
-            draw.text((tx, ty), orig_text[:split], fill=(17, 24, 39), font=f_norm)
+            draw.text((tx, ty), orig_text[:split], fill=(36, 40, 48), font=f_norm)
             pw = draw.textlength(orig_text[:split], font=f_norm)
-            draw.text((tx + int(pw) + 1, ty - 4), forged_tail, fill=(10, 15, 28), font=f_bad)
-            mask_draw.rectangle((box[0], box[1] - 4, min(img.width - 38, box[2] + 10), box[3] + 4), fill=255)
+            draw.text((tx + int(pw) + 1, ty - 6), forged_tail, fill=(14, 18, 28), font=f_bad)
+            mask_draw.rectangle((box[0], box[1] - 6, min(img.width - 32, box[2] + 10), box[3] + 4), fill=255)
 
     elif attack_type == "copy_move":
-        # Clone a same-scale value patch from a different row with marquee padding and vertical misalignment
         src_field = "timestamp" if target_field == "transaction_id" else "transaction_id"
         sx0, sy0, sx1, sy1 = fields[src_field]["bbox"]
         crop_box = (
-            max(40, sx0 + 10),
-            max(186, sy0 - 12),
-            min(img.width - 40, sx0 + 105),
-            min(img.height - 62, sy1 + 12),
+            max(40, sx0 + 8),
+            max(210, sy0 - 12),
+            min(img.width - 36, sx0 + 104),
+            min(img.height - 180, sy1 + 12),
         )
         patch = base_img.crop(crop_box)
-        paste_x = min(img.width - 40 - patch.width, x0 + 36)
-        paste_y = max(186, y0 - 18)
+        paste_x = min(img.width - 36 - patch.width, x0 + 34)
+        paste_y = max(210, y0 - 17)
         img.paste(patch, (paste_x, paste_y))
         mask_draw.rectangle((paste_x, paste_y, paste_x + patch.width, paste_y + patch.height), fill=255)
 
     elif attack_type == "splicing":
-        # Splice a donor amount box with shifted card tint and heavy Q45 compression artifacts
         pw, ph = box[2] - box[0], box[3] - box[1]
         donor = Image.new("RGB", (pw, ph), (235, 243, 255))
         d_draw = ImageDraw.Draw(donor)
-        forged_amt = f"-{rng.choice([850000, 990000, 1450000]):,} MMK"
-        d_draw.text((16, max(4, (ph - 44) // 2)), forged_amt, fill=(18, 22, 36), font=_load_font(42, bold=True))
+        new_val = rng.choice([850000, 990000, 1450000])
+        forged_amt = f"-{new_val:,.2f}" if is_kbz else f"-{new_val:,} MMK"
+        d_draw.text((14, max(4, (ph - fsize) // 2)), forged_amt, fill=(18, 22, 36), font=_load_font(fsize, bold=fbold))
         donor_q45 = recompress_jpeg(donor, quality=45, subsampling=2)
         img.paste(donor_q45, (box[0], box[1]))
         mask_draw.rectangle(box, fill=255)
 
     elif attack_type == "inpainting":
-        # Simulate AI/content-aware background erase (blur + cool-white fill) and forged digit overlay
         region = img.crop(box).filter(ImageFilter.GaussianBlur(radius=6.0))
         r_arr = np.asarray(region, dtype=np.float32)
         smooth_fill = np.clip(0.25 * r_arr + 0.75 * np.array([239.0, 245.0, 254.0]), 0, 255).astype(np.uint8)
         img.paste(Image.fromarray(smooth_fill), (box[0], box[1]))
-        f_forged = _load_font(48, bold=True)
-        tx, ty = fields["amount"]["xy"]
-        forged_amt = f"-{rng.choice([550000, 720000, 980000]):,} MMK"
+        f_forged = _load_font(int(round(fsize * 1.12)), bold=fbold)
+        tx, ty = finfo["xy"]
+        new_val = rng.choice([550000, 720000, 980000])
+        forged_amt = f"-{new_val:,.2f}" if is_kbz else f"-{new_val:,} MMK"
         draw.text((tx, ty - 4), forged_amt, fill=(18, 22, 36), font=f_forged)
         nb = _text_box(draw, (tx, ty - 4), forged_amt, f_forged)
         tbox = (min(box[0], nb[0] - 4), min(box[1], nb[1] - 4), max(box[2], nb[2] + 4), max(box[3], nb[3] + 4))
@@ -253,17 +398,26 @@ def generate_receipt_sample(
     seed: int = 0,
     tampered: bool = False,
     attack_type: str | None = None,
+    template: str = "kbz_style",
 ) -> tuple[Image.Image, Image.Image, dict]:
     """Generate a single synthetic receipt, its pixel mask, and metadata."""
     rng = random.Random(seed)
-    theme = WALLET_THEMES[seed % len(WALLET_THEMES)]
-    base_img, fields = _render_base_receipt(rng, theme)
+    use_kbz = (template == "kbz_style") or (template == "all" and (seed % 2 == 0))
+
+    if use_kbz:
+        base_img, fields = _render_kbz_style_receipt(rng)
+        wallet_name = "KBZPay Mock (0% Real Data)"
+    else:
+        theme = WALLET_THEMES[seed % len(WALLET_THEMES)]
+        base_img, fields = _render_generic_receipt(rng, theme)
+        wallet_name = theme["name"]
 
     if not tampered:
         mask = Image.new("L", base_img.size, 0)
         meta = {
             "seed": seed,
-            "wallet": theme["name"],
+            "wallet": wallet_name,
+            "template": "kbz_style" if use_kbz else "generic",
             "tampered": False,
             "attack_type": "authentic",
             "tampered_field": None,
@@ -272,10 +426,11 @@ def generate_receipt_sample(
         return base_img, mask, meta
 
     chosen_attack = attack_type or ATTACK_TYPES[seed % len(ATTACK_TYPES)]
-    forged_img, mask, target_field = _apply_tamper(base_img, fields, chosen_attack, rng, theme)
+    forged_img, mask, target_field = _apply_tamper(base_img, fields, chosen_attack, rng, is_kbz=use_kbz)
     meta = {
         "seed": seed,
-        "wallet": theme["name"],
+        "wallet": wallet_name,
+        "template": "kbz_style" if use_kbz else "generic",
         "tampered": True,
         "attack_type": chosen_attack,
         "tampered_field": target_field,
@@ -284,7 +439,12 @@ def generate_receipt_sample(
     return forged_img, mask, meta
 
 
-def generate_dataset(out_dir: str | Path, count: int = 300, seed: int = 42) -> Path:
+def generate_dataset(
+    out_dir: str | Path,
+    count: int = 300,
+    seed: int = 42,
+    template: str = "kbz_style",
+) -> Path:
     """Generate a balanced synthetic dataset (50% authentic, 50% forged across 4 attacks)."""
     root = Path(out_dir)
     img_dir = root / "images"
@@ -296,11 +456,15 @@ def generate_dataset(out_dir: str | Path, count: int = 300, seed: int = 42) -> P
     for i in range(count):
         is_tampered = (i % 2) == 1
         attack = ATTACK_TYPES[(i // 2) % len(ATTACK_TYPES)] if is_tampered else None
-        img, mask, meta = generate_receipt_sample(seed=seed + i, tampered=is_tampered, attack_type=attack)
+        img, mask, meta = generate_receipt_sample(
+            seed=seed + i,
+            tampered=is_tampered,
+            attack_type=attack,
+            template=template,
+        )
         stem = f"slip_{i:04d}_{meta['attack_type']}"
         img_rel = f"images/{stem}.jpg"
         mask_rel = f"masks/{stem}.png"
-        # Save final export at Q90 so authentic/tampered share container format
         img.save(root / img_rel, format="JPEG", quality=90, subsampling=2)
         mask.save(root / mask_rel, format="PNG")
         meta["id"] = stem

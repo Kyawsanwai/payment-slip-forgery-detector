@@ -240,12 +240,15 @@ class OCRLayoutAnalyzer:
                 if len(core) < 4:
                     continue
 
-                # Skip mixed-case English prose (e.g., "Merchant #482", "Wallet Balance")
-                # where natural lowercase x-height (~0.72-0.82x cap height) creates a bimodal split
+                # Exclude trailing lowercase unit glyph (e.g. 's' in 'Ks') from height-ratio checks
                 core_hs = np.array([g["h"] for g in core], dtype=np.float32)
                 max_h = float(np.max(core_hs))
                 lowercase_band = (core_hs >= 0.68 * max_h) & (core_hs <= 0.84 * max_h)
                 is_mixed_case = (not is_hero_amount) and (float(np.mean(lowercase_band)) >= 0.25)
+
+                if len(core) >= 5 and core[-1]["h"] < 0.82 * float(np.median(core_hs[:-1])):
+                    core = core[:-1]
+                    core_hs = core_hs[:-1]
 
                 core_y2 = np.array([g["y2"] for g in core], dtype=np.float32)
                 med_h = float(np.median(core_hs)) + 1e-5
@@ -253,6 +256,9 @@ class OCRLayoutAnalyzer:
 
                 drift_px = float(np.max(np.abs(core_y2 - med_y2)))
                 drift_ratio = drift_px / med_h
+                # Upward baseline shift never occurs from Latin descenders (g, p, q, y)
+                upward_drift_px = float(med_y2 - np.min(core_y2))
+                upward_drift_ratio = upward_drift_px / med_h
                 height_ratio = float(np.max(np.abs(core_hs - med_h))) / med_h
 
                 # Inter-character spacing irregularity inside dense digit runs (ignore word spaces)
@@ -268,9 +274,13 @@ class OCRLayoutAnalyzer:
 
                 reasons = []
                 sev = 0.0
-                if drift_px >= 2.5 and drift_ratio >= 0.13 and not is_mixed_case:
-                    reasons.append(f"baseline drift {drift_px:.1f}px ({drift_ratio:.0%})")
-                    sev = max(sev, float(np.clip((drift_ratio - 0.08) * 3.8, 0.0, 1.0)))
+                if (drift_px >= 2.5 and drift_ratio >= 0.13 and not is_mixed_case) or (
+                    upward_drift_px >= 3.0 and upward_drift_ratio >= 0.16
+                ):
+                    eff_px = drift_px if not is_mixed_case else upward_drift_px
+                    eff_ratio = drift_ratio if not is_mixed_case else upward_drift_ratio
+                    reasons.append(f"baseline drift {eff_px:.1f}px ({eff_ratio:.0%})")
+                    sev = max(sev, float(np.clip((eff_ratio - 0.08) * 3.8, 0.0, 1.0)))
                 if height_ratio >= 0.17 and not is_mixed_case:
                     reasons.append(f"font-height mismatch ({height_ratio:.0%})")
                     sev = max(sev, float(np.clip((height_ratio - 0.10) * 3.2, 0.0, 1.0)))

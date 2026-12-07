@@ -18,11 +18,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Generate synthetic tampered payment receipt dataset.")
     parser.add_argument("--out", type=str, default="data/synthetic", help="Output directory")
     parser.add_argument("--count", type=int, default=300, help="Total receipts (50%% authentic, 50%% forged)")
+    parser.add_argument("--template", type=str, default="kbz_style", choices=["kbz_style", "generic", "all"], help="Receipt UI template style")
     parser.add_argument("--seed", type=int, default=42, help="Random seed")
     args = parser.parse_args()
 
-    meta_path = generate_dataset(args.out, count=args.count, seed=args.seed)
-    print(f"Generated {args.count} anonymized receipts -> {meta_path}")
+    meta_path = generate_dataset(args.out, count=args.count, seed=args.seed, template=args.template)
+    print(f"Generated {args.count} anonymized receipts ({args.template}) -> {meta_path}")
 
 
 if __name__ == "__main__":

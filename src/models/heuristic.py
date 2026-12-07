@@ -28,9 +28,10 @@ class HeuristicForensicScorer:
         x0, x1 = int(w * 0.09), int(w * 0.91)
         interior[y0:y1, x0:x1] = 1.0
 
-        # Mask dark text strokes & divider lines with 17px dilation so zero ink bleeds into background cues
+        # Mask dark text strokes, divider lines, and dense graphic blocks (QR codes / logos / buttons)
         local_bg = uniform_filter(gray, size=31, mode="reflect")
-        ink_or_line = ((local_bg - gray) > 0.032) | (gray < 0.86)
+        dense_graphic = uniform_filter((gray < 0.80).astype(np.float32), size=45, mode="reflect") > 0.16
+        ink_or_line = ((local_bg - gray) > 0.032) | (gray < 0.86) | dense_graphic
         bg = (1.0 - maximum_filter(ink_or_line.astype(np.float32), size=17)) * interior
 
         # 1. Micro-texture wipeout (detects flat paint-over & Gaussian/AI inpainting even at Q50)
@@ -57,12 +58,15 @@ class HeuristicForensicScorer:
             sq_diff += (m27 - m95) ** 2
         chroma_anom = np.clip((np.sqrt(sq_diff) * vc - 0.011) / 0.022, 0.0, 1.0)
 
-        # 3. SRM high-pass patch-seam & ELA excess on background pixels
-        hp = (0.65 * np.mean(np.abs(srm), axis=-1) + 0.35 * ela_lum) * bg
+        # 3. SRM high-pass patch-seam & luminance ELA excess on background pixels
+        ela_rgb = features["ela"]
+        ela_y = 0.299 * ela_rgb[:, :, 0] + 0.587 * ela_rgb[:, :, 1] + 0.114 * ela_rgb[:, :, 2]
+        hp = (0.65 * np.mean(np.abs(srm), axis=-1) + 0.35 * ela_y) * bg
         w19 = uniform_filter(bg, size=19, mode="reflect")
-        hp_loc = (uniform_filter(hp, size=19, mode="reflect") / np.maximum(0.12, w19)) * valid
-        hp_med = float(np.median(hp_loc[valid])) if np.any(valid) else 0.0
-        seam_anom = np.clip((hp_loc - hp_med - 0.012) / max(0.022, 1.5 * hp_med + 0.012), 0.0, 1.0) * valid
+        valid_hp = valid & (w19 > 0.25)
+        hp_loc = (uniform_filter(hp, size=19, mode="reflect") / np.maximum(0.15, w19)) * valid_hp
+        hp_med = float(np.median(hp_loc[valid_hp])) if np.any(valid_hp) else 0.0
+        seam_anom = np.clip((hp_loc - hp_med - 0.014) / max(0.025, 1.6 * hp_med + 0.015), 0.0, 1.0) * valid_hp
 
         # Combine and bridge across interior digit strokes for crisp pixel-level localization
         raw = np.maximum.reduce([0.90 * tex_drop, 0.95 * chroma_anom, 0.85 * seam_anom]) * interior
