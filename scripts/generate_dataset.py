@@ -17,7 +17,7 @@ from src.data.synthetic import generate_dataset
 def main() -> None:
     parser = argparse.ArgumentParser(description="Generate synthetic tampered payment receipt dataset.")
     parser.add_argument("--out", type=str, default="data/synthetic", help="Output directory")
-    parser.add_argument("--count", type=int, default=300, help="Total receipts (50% authentic, 50% forged)")
+    parser.add_argument("--count", type=int, default=300, help="Total receipts (50%% authentic, 50%% forged)")
     parser.add_argument("--seed", type=int, default=42, help="Random seed")
     args = parser.parse_args()
 

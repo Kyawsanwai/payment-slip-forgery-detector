@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import base64
 import io
+from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 import numpy as np
@@ -116,6 +119,17 @@ class TestPaymentSlipForensics(unittest.TestCase):
         pix_m = compute_pixel_metrics([gt], [gt], threshold=0.5)
         self.assertEqual(pix_m["iou"], 1.0)
         self.assertEqual(pix_m["f1"], 1.0)
+
+    def test_cli_help_entrypoints(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        for rel in ("scripts/generate_dataset.py", "scripts/run_benchmark.py", "scripts/train.py", "app/api.py"):
+            proc = subprocess.run(
+                [sys.executable, str(root / rel), "--help"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, msg=f"{rel} --help failed: {proc.stderr}")
 
 
 if __name__ == "__main__":
