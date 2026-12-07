@@ -1,5 +1,8 @@
 # Digital Payment Slip Forgery Detector
 
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Kyawsanwai/payment-slip-forgery-detector/blob/main/notebooks/colab_training.ipynb)
+[![CI](https://github.com/Kyawsanwai/payment-slip-forgery-detector/actions/workflows/ci.yml/badge.svg)](https://github.com/Kyawsanwai/payment-slip-forgery-detector/actions/workflows/ci.yml)
+
 **Thesis Title:** *Multi-Domain Forensic Detection and Localization of Tampered Mobile Payment Receipts Under Social Media Re-Compression*
 
 An end-to-end forensic detection and pixel-level localization pipeline for identifying forged mobile payment receipts (altered amounts, timestamps, and transaction IDs) even after aggressive JPEG re-compression from messaging apps such as **Viber**, **Messenger**, and **Telegram**.
@@ -83,7 +86,7 @@ FORENSIC_CHECKPOINT=checkpoints/proposed_dual_stream.pt uvicorn app.api:app --ho
 streamlit run app/streamlit_app.py
 ```
 
-For free GPU training, upload or open [`notebooks/colab_training.ipynb`](notebooks/colab_training.ipynb) in Google Colab.
+For free T4 GPU training, launch directly in Google Colab: [Open `notebooks/colab_training.ipynb` in Colab](https://colab.research.google.com/github/Kyawsanwai/payment-slip-forgery-detector/blob/main/notebooks/colab_training.ipynb).
 
 ---
 
