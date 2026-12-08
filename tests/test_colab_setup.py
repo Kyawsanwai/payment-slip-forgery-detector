@@ -16,7 +16,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from scripts.train import STAGE_MARKER, extract_archive_safely, last_checkpoint_path
+from scripts.train import STAGE_MARKER, dice_loss, extract_archive_safely, last_checkpoint_path
+from src.models.forensic_nets import TORCH_AVAILABLE
 
 
 class TestColabSetup(unittest.TestCase):
@@ -95,6 +96,21 @@ class TestColabSetup(unittest.TestCase):
             "proposed_dual_stream",
         ):
             self.assertIn(required, joined)
+
+    def test_dice_loss_skips_all_zero_authentic_masks(self) -> None:
+        if not TORCH_AVAILABLE:
+            self.skipTest("PyTorch not installed")
+        import torch
+
+        logits = torch.zeros((2, 1, 16, 16), dtype=torch.float32)
+        zero_targets = torch.zeros_like(logits)
+        self.assertEqual(float(dice_loss(logits, zero_targets).item()), 0.0)
+
+        pos_targets = torch.zeros_like(logits)
+        pos_targets[0, 0, 4:8, 4:8] = 1.0
+        pos_loss = float(dice_loss(logits, pos_targets).item())
+        self.assertGreater(pos_loss, 0.0)
+        self.assertLess(pos_loss, 1.0)
 
 
 if __name__ == "__main__":

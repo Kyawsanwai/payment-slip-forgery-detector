@@ -99,11 +99,22 @@ def build_arg_parser() -> argparse.ArgumentParser:
 
 
 def dice_loss(logits, targets, eps: float = 1.0):
+    """Compute Dice loss strictly over tampered samples (targets.sum > 0).
+
+    Authentic images (all-zero masks) are supervised cleanly by BCE so their
+    negative gradients never vanish under 1 / (probs.sum() + eps)^2.
+    """
     import torch
 
-    probs = torch.sigmoid(logits)
-    inter = (probs * targets).sum(dim=(1, 2, 3))
-    denom = probs.sum(dim=(1, 2, 3)) + targets.sum(dim=(1, 2, 3)) + eps
+    logits = logits.float()
+    targets = targets.float()
+    pos_mask = targets.sum(dim=(1, 2, 3)) > 0.5
+    if not torch.any(pos_mask):
+        return logits.sum() * 0.0
+    probs = torch.sigmoid(logits[pos_mask])
+    t = targets[pos_mask]
+    inter = (probs * t).sum(dim=(1, 2, 3))
+    denom = probs.sum(dim=(1, 2, 3)) + t.sum(dim=(1, 2, 3)) + eps
     return (1.0 - (2.0 * inter + eps) / denom).mean()
 
 
@@ -221,9 +232,10 @@ def main() -> None:
             labels = batch["label"].to(device, non_blocking=True).unsqueeze(1)
             with torch.amp.autocast(device_type=device, dtype=torch.float16, enabled=use_amp):
                 pix_logits, img_logit = forward_batch(model, args.arch, batch, device)
-                loss_pix = 0.5 * F.binary_cross_entropy_with_logits(pix_logits, masks, pos_weight=pix_pos_weight) + 0.5 * dice_loss(pix_logits, masks)
-                loss_img = F.binary_cross_entropy_with_logits(img_logit, labels, pos_weight=img_pos_weight)
-                loss = loss_pix + 0.3 * loss_img
+            pix_f, img_f = pix_logits.float(), img_logit.float()
+            loss_pix = 0.5 * F.binary_cross_entropy_with_logits(pix_f, masks, pos_weight=pix_pos_weight) + 0.5 * dice_loss(pix_f, masks)
+            loss_img = F.binary_cross_entropy_with_logits(img_f, labels, pos_weight=img_pos_weight)
+            loss = loss_pix + 0.3 * loss_img
             if use_scaler:
                 scaler.scale(loss).backward()
                 scaler.unscale_(optimizer)
@@ -249,9 +261,10 @@ def main() -> None:
                 labels = batch["label"].to(device, non_blocking=True).unsqueeze(1)
                 with torch.amp.autocast(device_type=device, dtype=torch.float16, enabled=use_amp):
                     pix_logits, img_logit = forward_batch(model, args.arch, batch, device)
-                    loss_pix = 0.5 * F.binary_cross_entropy_with_logits(pix_logits, masks) + 0.5 * dice_loss(pix_logits, masks)
-                    loss_img = F.binary_cross_entropy_with_logits(img_logit, labels)
-                    val_loss += float((loss_pix + 0.3 * loss_img).item())
+                pix_f, img_f = pix_logits.float(), img_logit.float()
+                loss_pix = 0.5 * F.binary_cross_entropy_with_logits(pix_f, masks, pos_weight=pix_pos_weight) + 0.5 * dice_loss(pix_f, masks)
+                loss_img = F.binary_cross_entropy_with_logits(img_f, labels, pos_weight=img_pos_weight)
+                val_loss += float((loss_pix + 0.3 * loss_img).item())
 
         tr_avg = tr_loss / max(1, n_batches)
         val_avg = val_loss / max(1, len(val_loader))

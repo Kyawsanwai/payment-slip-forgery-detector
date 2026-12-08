@@ -89,7 +89,7 @@ class TestPaymentSlipForensics(unittest.TestCase):
         self.assertGreater(ocr._score_word_rows(drifted_boxes, empty_morph, img_height=1080)["ocr_score"], 0.3)
 
         # Verify multi-resolution realistic-flat KBZPay slips ("Quick Pay", "-45,000.00 (Ks)") have 0 false flags
-        for seed in (104, 110, 112):
+        for seed in (104, 110, 112, 918, 922, 926):
             flat_auth, _, _ = generate_receipt_sample(seed=seed, tampered=False, realistic_flat=True)
             self.assertLess(ocr.analyze(flat_auth)["ocr_score"], 0.30)
 
@@ -167,6 +167,13 @@ class TestPaymentSlipForensics(unittest.TestCase):
         self.assertTrue(meta["realistic_flat"])
         self.assertEqual(img.size, mask.size)
         self.assertGreater(int((np.asarray(mask) > 127).sum()), 100)
+
+        gen_img, gen_mask, gen_meta = generate_receipt_sample(
+            seed=5, tampered=False, template="generic", realistic_flat=True
+        )
+        self.assertEqual(gen_img.size, gen_mask.size)
+        self.assertEqual(int(np.asarray(gen_mask).max()), 0)
+        self.assertEqual(gen_meta["template"], "generic")
 
         # Verify FindItAgain VIA rect + polygon rasterization & unmodified donor exclusion
         via_json = (

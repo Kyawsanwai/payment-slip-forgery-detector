@@ -274,6 +274,9 @@ class OCRLayoutAnalyzer:
                 seg_y1 = min(g["y1"] for g in seg)
                 seg_x2 = max(g["x2"] for g in seg)
                 seg_y2 = max(g["y2"] for g in seg)
+                # Horizontal text fields of >=4 glyphs are wider than tall (rejects QR/badge fragments)
+                if (seg_x2 - seg_x1) < 1.5 * max(1, seg_y2 - seg_y1):
+                    continue
 
                 hs = np.array([g["h"] for g in seg], dtype=np.float32)
                 p80_h = float(np.percentile(hs, 80))
@@ -287,15 +290,13 @@ class OCRLayoutAnalyzer:
 
                 # Detect mixed-case English prose (e.g. "Payment", "Quick Pay", "Su Hlaing")
                 # BEFORE dropping shorter lowercase letters below 0.68*p80_h
-                letter_hs = np.array(
-                    [g["h"] for g in seg if g["h"] >= 0.45 * p90_h and g["w"] >= 0.22 * p90_h],
-                    dtype=np.float32,
-                )
+                letter_glyphs = [g for g in seg if g["h"] >= 0.45 * p90_h and g["w"] >= 0.22 * p90_h]
+                letter_hs = np.array([g["h"] for g in letter_glyphs], dtype=np.float32)
                 is_mixed_case = False
                 if not is_hero_amount and len(letter_hs) >= 4:
                     max_lh = float(np.max(letter_hs))
-                    # In mixed-case words with or without descenders (y, p, g), lowercase x-height sits at 0.50-0.84*max
-                    lc_frac = float(np.mean((letter_hs >= 0.50 * max_lh) & (letter_hs <= 0.84 * max_lh)))
+                    # In mixed-case words with or without descenders (y, p, g), lowercase x-height sits at 0.48-0.88*max
+                    lc_frac = float(np.mean((letter_hs >= 0.48 * max_lh) & (letter_hs <= 0.88 * max_lh)))
                     is_mixed_case = lc_frac >= 0.25
 
                 # Filter out punctuation (commas, colons, hyphens, dots) and tiny noise
@@ -338,21 +339,27 @@ class OCRLayoutAnalyzer:
                 sev = 0.0
                 min_drift_px = 2.5 * scale
                 min_up_px = 3.0 * scale
-                if (drift_px >= min_drift_px and drift_ratio >= 0.13 and not is_mixed_case) or (
-                    upward_drift_px >= min_up_px and upward_drift_ratio >= 0.16 and not is_mixed_case
+                drift_count = int(np.sum(np.abs(core_y2 - med_y2) >= min_drift_px))
+                lifted_count = int(np.sum((med_y2 - core_y2) >= min_up_px))
+                height_outliers = int(np.sum((np.abs(core_hs - med_h) / med_h) >= 0.20))
+                if (drift_px >= min_drift_px and drift_ratio >= 0.13 and drift_count >= 2 and not is_mixed_case) or (
+                    upward_drift_px >= min_up_px and upward_drift_ratio >= 0.16 and lifted_count >= 2 and not is_mixed_case
                 ):
                     eff_px = drift_px if not is_mixed_case else upward_drift_px
                     eff_ratio = drift_ratio if not is_mixed_case else upward_drift_ratio
                     reasons.append(f"baseline drift {eff_px:.1f}px ({eff_ratio:.0%})")
                     sev = max(sev, float(np.clip((eff_ratio - 0.08) * 3.8, 0.0, 1.0)))
-                elif upward_drift_px >= min_up_px and upward_drift_ratio >= 0.18:
-                    # Catch 50/50 height-split forged digit IDs where all digits shift upward together
-                    # (unlike mixed-case words where only 1-2 descenders drop below baseline)
-                    lifted_count = int(np.sum((med_y2 - core_y2) >= min_up_px))
-                    if lifted_count >= 2:
-                        reasons.append(f"baseline drift {upward_drift_px:.1f}px ({upward_drift_ratio:.0%})")
-                        sev = max(sev, float(np.clip((upward_drift_ratio - 0.08) * 3.8, 0.0, 1.0)))
-                if height_ratio >= 0.17 and not is_mixed_case:
+                elif letter_glyphs:
+                    # Catch 50/50 height-split forged digit IDs using full-letter median baseline
+                    # so normal descenders ("y", "p") in mixed-case words cannot skew med_y2 downward
+                    ref_y2 = float(np.median([g["y2"] for g in letter_glyphs]))
+                    mix_up_px = float(ref_y2 - np.min(core_y2))
+                    mix_up_ratio = mix_up_px / med_h
+                    mix_lifted = int(np.sum((ref_y2 - core_y2) >= min_up_px))
+                    if mix_up_px >= min_up_px and mix_up_ratio >= 0.18 and mix_lifted >= 2:
+                        reasons.append(f"baseline drift {mix_up_px:.1f}px ({mix_up_ratio:.0%})")
+                        sev = max(sev, float(np.clip((mix_up_ratio - 0.08) * 3.8, 0.0, 1.0)))
+                if height_ratio >= 0.20 and height_outliers >= 2 and not is_mixed_case:
                     reasons.append(f"font-height mismatch ({height_ratio:.0%})")
                     sev = max(sev, float(np.clip((height_ratio - 0.10) * 3.2, 0.0, 1.0)))
                 if spacing_anom >= 0.24 and not is_mixed_case:

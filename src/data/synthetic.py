@@ -307,6 +307,7 @@ def _render_generic_receipt(
     width: int = 540,
     height: int = 900,
     amount_val: int | None = None,
+    realistic_flat: bool = False,
 ) -> tuple[Image.Image, dict]:
     img = Image.new("RGB", (width, height), theme["bg"])
     draw = ImageDraw.Draw(img)
@@ -534,7 +535,7 @@ def generate_receipt_sample(
         wallet_name = "KBZPay Mock (0% Real Data)"
     else:
         theme = WALLET_THEMES[seed % len(WALLET_THEMES)]
-        base_img, fields = _render_generic_receipt(rng, theme)
+        base_img, fields = _render_generic_receipt(rng, theme, realistic_flat=realistic_flat)
         wallet_name = theme["name"]
 
     if not tampered:
