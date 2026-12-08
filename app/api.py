@@ -42,7 +42,7 @@ def get_pipeline() -> ReceiptForensicPipeline:
         ckpt = os.environ.get("FORENSIC_CHECKPOINT")
         if not ckpt and DEFAULT_CHECKPOINT.exists():
             ckpt = str(DEFAULT_CHECKPOINT)
-        arch = os.environ.get("FORENSIC_ARCH", "proposed_dual_stream")
+        arch = os.environ.get("FORENSIC_ARCH", "auto")
         _PIPELINE = ReceiptForensicPipeline(checkpoint_path=ckpt, arch=arch)
     return _PIPELINE
 

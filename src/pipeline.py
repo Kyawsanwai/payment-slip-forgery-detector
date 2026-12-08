@@ -19,11 +19,11 @@ class ReceiptForensicPipeline:
     def __init__(
         self,
         checkpoint_path: str | Path | None = None,
-        arch: str = "proposed_dual_stream",
+        arch: str = "auto",
         ocr_backend: str = "auto",
         device: str = "cpu",
     ) -> None:
-        self.arch = arch
+        self.arch = "proposed_dual_stream" if arch == "auto" else arch
         self.device = device
         self.ocr = OCRLayoutAnalyzer(backend=ocr_backend)
         self.heuristic = HeuristicForensicScorer()
@@ -33,12 +33,18 @@ class ReceiptForensicPipeline:
         if checkpoint_path is not None and Path(checkpoint_path).exists() and TORCH_AVAILABLE:
             import torch
 
-            model = build_model(arch)
             state = torch.load(checkpoint_path, map_location=device, weights_only=True)
+            resolved_arch = (
+                state["arch"]
+                if (arch == "auto" and isinstance(state, dict) and "arch" in state)
+                else self.arch
+            )
+            self.arch = resolved_arch
+            model = build_model(resolved_arch)
             model.load_state_dict(state["model_state"] if isinstance(state, dict) and "model_state" in state else state)
             model.to(device).eval()
             self.torch_model = model
-            self.model_backend = f"pytorch:{arch}"
+            self.model_backend = f"pytorch:{resolved_arch}"
 
     def _predict_visual(self, features: dict) -> tuple[np.ndarray, float]:
         if self.torch_model is None:

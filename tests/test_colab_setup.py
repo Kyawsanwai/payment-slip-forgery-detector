@@ -94,8 +94,26 @@ class TestColabSetup(unittest.TestCase):
             "baseline1_resnet18",
             "baseline2_unet",
             "proposed_dual_stream",
+            "fonts-roboto",
+            "kbz_1200_v2",
+            "checkpoints_kbz_v2",
+            "--seed 9000",
         ):
             self.assertIn(required, joined)
+
+    def test_pipeline_auto_detects_checkpoint_arch(self) -> None:
+        if not TORCH_AVAILABLE:
+            self.skipTest("PyTorch not installed")
+        import torch
+        from src.models.forensic_nets import build_model
+        from src.pipeline import ReceiptForensicPipeline
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ckpt = Path(tmp) / "auto_b2.pt"
+            model = build_model("baseline2_unet")
+            torch.save({"arch": "baseline2_unet", "model_state": model.state_dict()}, ckpt)
+            pipe = ReceiptForensicPipeline(checkpoint_path=ckpt, arch="auto", ocr_backend="morphology")
+            self.assertEqual(pipe.model_backend, "pytorch:baseline2_unet")
 
     def test_dice_loss_skips_all_zero_authentic_masks(self) -> None:
         if not TORCH_AVAILABLE:

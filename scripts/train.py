@@ -146,7 +146,7 @@ def main() -> None:
 
     import torch
     import torch.nn.functional as F
-    from torch.utils.data import DataLoader, random_split
+    from torch.utils.data import DataLoader, Subset
 
     torch.manual_seed(args.seed)
     device = "cuda" if torch.cuda.is_available() else ("mps" if torch.backends.mps.is_available() else "cpu")
@@ -154,26 +154,35 @@ def main() -> None:
     use_scaler = (device == "cuda") and use_amp
     num_workers = (2 if device == "cuda" else 0) if args.num_workers < 0 else args.num_workers
 
-    ds = ReceiptTamperDataset(
+    ds_train = ReceiptTamperDataset(
         args.data,
         size=512,
         augment_qualities=(None, 90, 75, 50),
         max_samples=args.max_samples,
         rgb_only=(args.arch == "baseline2_unet"),
     )
-    if len(ds) < 2:
-        raise SystemExit(f"Need at least 2 samples in {args.data}, found {len(ds)}.")
+    ds_val = ReceiptTamperDataset(
+        args.data,
+        size=512,
+        augment_qualities=None,
+        max_samples=args.max_samples,
+        rgb_only=(args.arch == "baseline2_unet"),
+    )
+    if len(ds_train) < 2:
+        raise SystemExit(f"Need at least 2 samples in {args.data}, found {len(ds_train)}.")
 
-    pos_count = sum(1 for it in ds.items if it["label"])
-    neg_count = max(1, len(ds.items) - pos_count)
+    pos_count = sum(1 for it in ds_train.items if it["label"])
+    neg_count = max(1, len(ds_train.items) - pos_count)
     img_pos_w = min(6.0, max(1.0, neg_count / float(max(1, pos_count))))
     img_pos_weight = torch.tensor([img_pos_w], device=device)
     pix_pos_weight = torch.tensor([8.0], device=device)
 
-    val_len = max(1, int(0.2 * len(ds)))
-    train_len = len(ds) - val_len
+    val_len = max(1, int(0.2 * len(ds_train)))
+    train_len = len(ds_train) - val_len
     split_gen = torch.Generator().manual_seed(args.seed)
-    train_ds, val_ds = random_split(ds, [train_len, val_len], generator=split_gen)
+    perm = torch.randperm(len(ds_train), generator=split_gen).tolist()
+    train_ds = Subset(ds_train, perm[:train_len])
+    val_ds = Subset(ds_val, perm[train_len:])
 
     train_loader = DataLoader(
         train_ds,
@@ -192,6 +201,7 @@ def main() -> None:
 
     model = build_model(args.arch).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=1e-4)
+    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=max(1, args.epochs), eta_min=args.lr * 0.05)
     scaler = torch.amp.GradScaler("cuda", enabled=use_scaler)
 
     out_path = Path(args.out)
@@ -209,6 +219,11 @@ def main() -> None:
             scaler.load_state_dict(ckpt["scaler_state"])
         start_epoch = int(ckpt.get("epoch", 0)) + 1
         best_val = float(ckpt.get("best_val", float("inf")))
+        if "scheduler_state" in ckpt:
+            scheduler.load_state_dict(ckpt["scheduler_state"])
+        else:
+            for _ in range(start_epoch - 1):
+                scheduler.step()
         print(f"Resumed {args.arch} from {last_path} at epoch {start_epoch} (best_val={best_val:.4f})", flush=True)
     elif args.init_from:
         init_path = Path(args.init_from)
@@ -268,9 +283,11 @@ def main() -> None:
 
         tr_avg = tr_loss / max(1, n_batches)
         val_avg = val_loss / max(1, len(val_loader))
+        curr_lr = optimizer.param_groups[0]["lr"]
+        scheduler.step()
         amp_tag = "fp16" if use_amp else "fp32"
         print(
-            f"Epoch {epoch:02d}/{args.epochs} [{device}/{amp_tag}] | train_loss={tr_avg:.4f} | val_loss={val_avg:.4f}",
+            f"Epoch {epoch:02d}/{args.epochs} [{device}/{amp_tag}] | lr={curr_lr:.2e} | train_loss={tr_avg:.4f} | val_loss={val_avg:.4f}",
             flush=True,
         )
 
@@ -295,6 +312,7 @@ def main() -> None:
                 "val_loss": float(val_avg),
                 "model_state": model.state_dict(),
                 "optimizer_state": optimizer.state_dict(),
+                "scheduler_state": scheduler.state_dict(),
                 "scaler_state": scaler.state_dict(),
             },
             last_path,
