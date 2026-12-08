@@ -44,9 +44,29 @@ _BOLD_CANDIDATES = (
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
     "DejaVuSans-Bold.ttf",
 )
+_SANS_POOL_CANDIDATES = (
+    "/System/Library/Fonts/SFNS.ttf",
+    "/System/Library/Fonts/HelveticaNeue.ttc",
+    "/System/Library/Fonts/Helvetica.ttc",
+    "/System/Library/Fonts/Avenir.ttc",
+    "/System/Library/Fonts/Geneva.ttf",
+    "/System/Library/Fonts/Supplemental/Arial.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+)
+_AVAILABLE_SANS_FONTS = tuple(p for p in _SANS_POOL_CANDIDATES if Path(p).exists())
 
 
-def _load_font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+def _load_font(
+    size: int,
+    bold: bool = False,
+    font_path: str | None = None,
+) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+    if font_path:
+        try:
+            return ImageFont.truetype(font_path, size=size)
+        except OSError:
+            pass
     candidates = _BOLD_CANDIDATES if bold else _REGULAR_CANDIDATES
     for path in candidates:
         try:
@@ -94,8 +114,8 @@ def _render_kbz_style_receipt(
     texture) and varies phone screenshot resolution so neural networks learn real
     compression, font, and layout cues rather than synthetic background shortcuts.
     """
-    kbz_blue = (11, 88, 168)
-    bg_color = (255, 255, 255) if realistic_flat else (250, 251, 253)
+    kbz_blue = rng.choice([(11, 88, 168), (0, 82, 165), (16, 92, 174)]) if realistic_flat else (11, 88, 168)
+    bg_color = rng.choice([(255, 255, 255), (254, 254, 255), (253, 254, 255)]) if realistic_flat else (250, 251, 253)
     img = Image.new("RGB", (width, height), bg_color)
 
     if not realistic_flat:
@@ -109,38 +129,50 @@ def _render_kbz_style_receipt(
         img = Image.fromarray(arr.astype(np.uint8), mode="RGB")
     draw = ImageDraw.Draw(img)
 
-    # Top blue mobile status bar
-    draw.rectangle([0, 0, width, 46], fill=kbz_blue)
-    f_stat = _load_font(16, bold=True)
-    draw.text((24, 14), f"{rng.randint(8, 21):02d}:{rng.randint(10, 59):02d}", fill=(255, 255, 255), font=f_stat)
-    draw.text((width - 110, 14), "4G  84%", fill=(255, 255, 255), font=f_stat)
+    # Rotate sans-serif fonts & screen variants ("<- Details" vs Post-Transfer) in realistic_flat mode
+    font_path = rng.choice(_AVAILABLE_SANS_FONTS) if (realistic_flat and _AVAILABLE_SANS_FONTS) else None
+    is_details_screen = realistic_flat and (rng.random() < 0.5)
+    dy = rng.randint(-10, 14) if realistic_flat else 0
+    if is_details_screen:
+        dy += 58
+
+    # Top blue mobile status bar (+ optional "<- Details" navigation bar)
+    header_h = 114 if is_details_screen else 46
+    draw.rectangle([0, 0, width, header_h], fill=kbz_blue)
+    f_stat = _load_font(16, bold=True, font_path=font_path)
+    draw.text((24, 14), f"{rng.randint(1, 22):d}:{rng.randint(10, 59):02d}", fill=(255, 255, 255), font=f_stat)
+    draw.text((width - 110, 14), f"4G  {rng.randint(32, 98)}%", fill=(255, 255, 255), font=f_stat)
+    if is_details_screen:
+        f_nav = _load_font(23, bold=False, font_path=font_path)
+        draw.text((26, 66), "<-   Details", fill=(255, 255, 255), font=f_nav)
 
     # Centered blue checkmark circle + "Payment Successful"
-    cx, cy, r = width // 2, 134, 38
+    cx, cy, r = width // 2, 134 + dy, 36 if is_details_screen else 38
     draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=kbz_blue)
     draw.line([(cx - 16, cy + 2), (cx - 4, cy + 14), (cx + 18, cy - 12)], fill=(255, 255, 255), width=5)
 
-    f_ok = _load_font(22, bold=False)
+    f_ok = _load_font(22, bold=False, font_path=font_path)
     ok_txt = "Payment Successful"
     ok_w = draw.textlength(ok_txt, font=f_ok)
-    draw.text(((width - ok_w) / 2, 188), ok_txt, fill=(43, 96, 142), font=f_ok)
+    draw.text(((width - ok_w) / 2, 188 + dy), ok_txt, fill=(43, 96, 142), font=f_ok)
 
     # Centered large hero amount: "-45,000.00 (Ks)"
     if amount_val is None:
-        amount_val = float(rng.choice([1000, 5000, 15000, 25500, 45000, 85000, 120500, 250000]))
+        amount_val = float(rng.choice([1000, 5000, 12000, 15000, 25500, 45000, 85000, 120500, 250000]))
     amt_num = f"-{amount_val:,.2f}"
-    f_hero = _load_font(46, bold=False)
-    f_unit = _load_font(18, bold=False)
+    hero_sz = rng.randint(43, 48) if realistic_flat else 46
+    f_hero = _load_font(hero_sz, bold=False, font_path=font_path)
+    f_unit = _load_font(18, bold=False, font_path=font_path)
     num_w = draw.textlength(amt_num, font=f_hero)
     unit_w = draw.textlength(" (Ks)", font=f_unit)
     amt_x = int((width - (num_w + unit_w)) / 2)
-    amt_y = 236
+    amt_y = 236 + dy
     draw.text((amt_x, amt_y), amt_num, fill=(20, 20, 20), font=f_hero)
-    draw.text((amt_x + int(num_w) + 4, amt_y + 24), "(Ks)", fill=(65, 65, 65), font=f_unit)
+    draw.text((amt_x + int(num_w) + 4, amt_y + int(hero_sz * 0.50)), "(Ks)", fill=(65, 65, 65), font=f_unit)
     amt_bbox = _text_box(draw, (amt_x, amt_y), amt_num, f_hero)
 
     # Thin divider line below hero amount
-    draw.line([(44, 316), (width - 44, 316)], fill=(230, 233, 238), width=1)
+    draw.line([(44, 316 + dy), (width - 44, 316 + dy)], fill=(230, 233, 238), width=1)
 
     # 6-row key-value detail table (left gray label, right-aligned dark value)
     day = rng.randint(1, 28)
@@ -151,15 +183,18 @@ def _render_kbz_style_receipt(
     ts_str = f"{day:02d}/{month:02d}/2026 {hh:02d}:{mm:02d}:{ss:02d}"
     txn_str = "0100" + "".join(str(rng.randint(0, 9)) for _ in range(16))
     tx_type = rng.choice(["Transfer", "Payment", "Quick Pay"])
-    recipient = f"{rng.choice(_SYNTHETIC_NAMES)} (******{rng.randint(1000, 9999)})"
+    rec_name = rng.choice(_SYNTHETIC_NAMES)
+    rec_phone = f"(******{rng.randint(1000, 9999)})"
+    recipient = f"{rec_name} {rec_phone}"
     row_amt = f"{amt_num} Ks"
     note_str = rng.choice(["Bill", "Order", "Payment", "Delivery"])
 
-    f_lbl = _load_font(18, bold=False)
-    f_val = _load_font(19, bold=False)
+    val_sz = rng.randint(18, 20) if realistic_flat else 19
+    f_lbl = _load_font(18, bold=False, font_path=font_path)
+    f_val = _load_font(val_sz, bold=False, font_path=font_path)
     rows = [
         ("Transaction Time", ts_str, "timestamp"),
-        ("Transaction No", txn_str, "transaction_id"),
+        ("Transaction No." if is_details_screen else "Transaction No", txn_str, "transaction_id"),
         ("Transaction Type", tx_type, "tx_type"),
         ("Transfer To", recipient, "recipient"),
         ("Amount", row_amt, "row_amount"),
@@ -167,52 +202,92 @@ def _render_kbz_style_receipt(
     ]
 
     fields: dict[str, dict] = {
-        "amount": {"text": amt_num, "bbox": list(amt_bbox), "xy": [amt_x, amt_y], "font_size": 46, "bold": False},
+        "amount": {
+            "text": amt_num,
+            "bbox": list(amt_bbox),
+            "xy": [amt_x, amt_y],
+            "font_size": hero_sz,
+            "bold": False,
+            "font_path": font_path,
+        },
     }
-    y = 344
+    y = 344 + dy
     right_margin = width - 44
     for label, val, key in rows:
         draw.text((44, y), label, fill=(140, 145, 152), font=f_lbl)
-        vw = draw.textlength(val, font=f_val)
-        vx = int(right_margin - vw)
-        draw.text((vx, y), val, fill=(40, 44, 52), font=f_val)
-        fields[key] = {
-            "text": val,
-            "bbox": list(_text_box(draw, (vx, y), val, f_val)),
-            "xy": [vx, y],
-            "font_size": 19,
-            "bold": False,
-        }
-        y += 46
+        if key == "recipient" and is_details_screen and rng.random() < 0.65:
+            # Two-line Transfer To matching Android KBZPay Details layout
+            w1 = draw.textlength(rec_name, font=f_val)
+            w2 = draw.textlength(rec_phone, font=f_val)
+            vx1, vx2 = int(right_margin - w1), int(right_margin - w2)
+            draw.text((vx1, y), rec_name, fill=(40, 44, 52), font=f_val)
+            draw.text((vx2, y + 24), rec_phone, fill=(40, 44, 52), font=f_val)
+            b1 = _text_box(draw, (vx1, y), rec_name, f_val)
+            b2 = _text_box(draw, (vx2, y + 24), rec_phone, f_val)
+            fields[key] = {
+                "text": val,
+                "bbox": [min(b1[0], b2[0]), b1[1], max(b1[2], b2[2]), b2[3]],
+                "xy": [vx1, y],
+                "font_size": val_sz,
+                "bold": False,
+                "font_path": font_path,
+            }
+            y += 66
+        else:
+            vw = draw.textlength(val, font=f_val)
+            vx = int(right_margin - vw)
+            draw.text((vx, y), val, fill=(40, 44, 52), font=f_val)
+            fields[key] = {
+                "text": val,
+                "bbox": list(_text_box(draw, (vx, y), val, f_val)),
+                "xy": [vx, y],
+                "font_size": val_sz,
+                "bold": False,
+                "font_path": font_path,
+            }
+            y += 46
 
-    # Bottom verification block: anonymized KPay-style badge + synthetic QR code
-    badge_x, badge_y, badge_s = 148, 706, 98
-    draw.rounded_rectangle([badge_x, badge_y, badge_x + badge_s, badge_y + badge_s], radius=18, fill=kbz_blue)
-    draw.text((badge_x + 15, badge_y + 20), "KBZ", fill=(255, 255, 255), font=_load_font(26, bold=True))
-    draw.text((badge_x + 24, badge_y + 52), "Mock", fill=(219, 234, 254), font=_load_font(20, bold=False))
-
-    draw.line([(width // 2, badge_y + 8), (width // 2, badge_y + badge_s - 8)], fill=(224, 228, 234), width=1)
-    _draw_synthetic_qr(draw, width // 2 + 24, badge_y, badge_s, rng)
-
-    cap_txt = "Scan to verify payment"
-    f_cap = _load_font(16, bold=False)
-    cap_w = draw.textlength(cap_txt, font=f_cap)
-    draw.text(((width - cap_w) / 2, badge_y + badge_s + 16), cap_txt, fill=(43, 96, 142), font=f_cap)
-
-    # Bottom buttons: OK (blue) and Save E-receipt (light gray)
+    f_btn = _load_font(22, bold=False, font_path=font_path)
     btn_x0, btn_x1 = 138, width - 138
-    draw.rounded_rectangle([btn_x0, 888, btn_x1, 942], radius=8, fill=kbz_blue)
-    f_btn = _load_font(22, bold=False)
-    ok_bw = draw.textlength("OK", font=f_btn)
-    draw.text(((width - ok_bw) / 2, 902), "OK", fill=(255, 255, 255), font=f_btn)
+    if is_details_screen:
+        # Details screen footer: single light outlined "Save E-receipt" button
+        btn_y0 = min(height - 96, max(y + 42, 740))
+        draw.rounded_rectangle(
+            [btn_x0, btn_y0, btn_x1, btn_y0 + 54],
+            radius=8,
+            fill=(248, 249, 251),
+            outline=(220, 224, 230),
+            width=2,
+        )
+        sv_txt = "Save E-receipt"
+        sv_bw = draw.textlength(sv_txt, font=f_btn)
+        draw.text(((width - sv_bw) / 2, btn_y0 + 14), sv_txt, fill=(45, 48, 54), font=f_btn)
+    else:
+        # Post-transfer verification block: anonymized KPay-style badge + synthetic QR code + OK / Save buttons
+        badge_x, badge_y, badge_s = 148, 706 + dy, 98
+        draw.rounded_rectangle([badge_x, badge_y, badge_x + badge_s, badge_y + badge_s], radius=18, fill=kbz_blue)
+        draw.text((badge_x + 15, badge_y + 20), "KBZ", fill=(255, 255, 255), font=_load_font(26, bold=True, font_path=font_path))
+        draw.text((badge_x + 24, badge_y + 52), "Mock", fill=(219, 234, 254), font=_load_font(20, bold=False, font_path=font_path))
 
-    draw.rounded_rectangle([btn_x0, 966, btn_x1, 1020], radius=8, fill=(236, 236, 238))
-    sv_txt = "Save E-receipt"
-    sv_bw = draw.textlength(sv_txt, font=f_btn)
-    draw.text(((width - sv_bw) / 2, 980), sv_txt, fill=(65, 68, 74), font=f_btn)
+        draw.line([(width // 2, badge_y + 8), (width // 2, badge_y + badge_s - 8)], fill=(224, 228, 234), width=1)
+        _draw_synthetic_qr(draw, width // 2 + 24, badge_y, badge_s, rng)
+
+        cap_txt = "Scan to verify payment"
+        f_cap = _load_font(16, bold=False, font_path=font_path)
+        cap_w = draw.textlength(cap_txt, font=f_cap)
+        draw.text(((width - cap_w) / 2, badge_y + badge_s + 16), cap_txt, fill=(43, 96, 142), font=f_cap)
+
+        draw.rounded_rectangle([btn_x0, 888, btn_x1, 942], radius=8, fill=kbz_blue)
+        ok_bw = draw.textlength("OK", font=f_btn)
+        draw.text(((width - ok_bw) / 2, 902), "OK", fill=(255, 255, 255), font=f_btn)
+
+        draw.rounded_rectangle([btn_x0, 966, btn_x1, 1020], radius=8, fill=(236, 236, 238))
+        sv_txt = "Save E-receipt"
+        sv_bw = draw.textlength(sv_txt, font=f_btn)
+        draw.text(((width - sv_bw) / 2, 980), sv_txt, fill=(65, 68, 74), font=f_btn)
 
     if realistic_flat:
-        scale = rng.choice([1.0, 1.3333333])
+        scale = rng.choice([1.0, 1.2, 1.3333333])
         if scale > 1.01:
             new_w, new_h = int(round(width * scale)), int(round(height * scale))
             img = img.resize((new_w, new_h), resample=Image.Resampling.LANCZOS)
@@ -221,7 +296,8 @@ def _render_kbz_style_receipt(
                 info["xy"] = [int(round(v * scale)) for v in info["xy"]]
                 info["font_size"] = int(round(info["font_size"] * scale))
 
-    base_jpeg = recompress_jpeg(img, quality=92, subsampling=2)
+    init_q = rng.choice([78, 82, 86, 90, 92, 95]) if realistic_flat else 92
+    base_jpeg = recompress_jpeg(img, quality=init_q, subsampling=2)
     return base_jpeg, fields
 
 
@@ -335,35 +411,52 @@ def _apply_tamper(
     draw = ImageDraw.Draw(img)
     mask_draw = ImageDraw.Draw(mask)
 
-    target_field = rng.choice(["amount", "timestamp", "transaction_id"])
-    if attack_type in ("splicing", "inpainting"):
-        target_field = "amount"
-    elif attack_type == "copy_move":
-        target_field = rng.choice(["transaction_id", "timestamp"])
+    if realistic_flat and is_kbz and "row_amount" in fields:
+        # Spread ALL 4 attacks evenly across numerical fields so models cannot memorize the hero amount box
+        candidate_fields = ["amount", "timestamp", "transaction_id", "row_amount"]
+        target_field = rng.choice(candidate_fields)
+    else:
+        target_field = rng.choice(["amount", "timestamp", "transaction_id"])
+        if attack_type in ("splicing", "inpainting"):
+            target_field = "amount"
+        elif attack_type == "copy_move":
+            target_field = rng.choice(["transaction_id", "timestamp"])
 
     finfo = fields[target_field]
     x0, y0, x1, y1 = finfo["bbox"]
     pad_x, pad_y = 18, 14
     box = (
         max(32, x0 - pad_x),
-        max(210, y0 - pad_y),
+        max(150, y0 - pad_y),
         min(img.width - 32, x1 + pad_x),
-        min(img.height - 180, y1 + pad_y),
+        min(img.height - 120, y1 + pad_y),
     )
 
     fsize = int(finfo["font_size"])
     fbold = bool(finfo["bold"])
+    base_font_path = finfo.get("font_path")
+
+    def _forged_text_for(field_name: str) -> str:
+        if field_name == "amount":
+            val = rng.choice([550000, 720000, 850000, 990000, 1450000])
+            return f"-{val:,.2f}" if is_kbz else f"-{val:,} MMK"
+        if field_name == "row_amount":
+            val = rng.choice([550000, 720000, 850000, 990000])
+            return f"-{val:,.2f} Ks"
+        if field_name == "transaction_id":
+            return "0100" + "".join(str(rng.randint(0, 9)) for _ in range(16))
+        return f"{rng.randint(1, 28):02d}/{rng.randint(1, 12):02d}/2026 {rng.randint(8, 22):02d}:{rng.randint(10, 59):02d}:{rng.randint(10, 59):02d}"
 
     if attack_type == "text_replacement":
         is_amt = target_field == "amount"
         orig_text = finfo["text"]
-        f_norm = _load_font(fsize, bold=fbold)
-        f_bad = _load_font(int(round(fsize * 1.20)), bold=fbold)
+        f_norm = _load_font(fsize, bold=fbold, font_path=base_font_path)
+        alt_font = rng.choice(_AVAILABLE_SANS_FONTS) if (realistic_flat and _AVAILABLE_SANS_FONTS) else base_font_path
+        f_bad = _load_font(int(round(fsize * 1.20)), bold=fbold, font_path=alt_font)
         draw.rectangle(box, fill=(255, 255, 255))
         tx, ty = finfo["xy"]
         if is_amt:
-            new_val = rng.choice([750000, 880000, 950000, 1250000])
-            new_text = f"-{new_val:,.2f}" if is_kbz else f"-{new_val:,} MMK"
+            new_text = _forged_text_for("amount")
             draw.text((tx, ty - 5), new_text[:4], fill=(15, 20, 35), font=f_bad)
             prefix_w = draw.textlength(new_text[:4], font=f_bad)
             draw.text((tx + int(prefix_w) + 2, ty + 2), new_text[4:], fill=(20, 22, 30), font=f_norm)
@@ -379,28 +472,28 @@ def _apply_tamper(
             mask_draw.rectangle((box[0], box[1] - 6, min(img.width - 32, box[2] + 10), box[3] + 4), fill=255)
 
     elif attack_type == "copy_move":
-        src_field = "timestamp" if target_field == "transaction_id" else "transaction_id"
+        src_field = "timestamp" if target_field != "timestamp" else "transaction_id"
         sx0, sy0, sx1, sy1 = fields[src_field]["bbox"]
         crop_box = (
             max(40, sx0 + 8),
-            max(210, sy0 - 12),
+            max(150, sy0 - 12),
             min(img.width - 36, sx0 + 104),
-            min(img.height - 180, sy1 + 12),
+            min(img.height - 120, sy1 + 12),
         )
         patch = base_img.crop(crop_box)
-        paste_x = min(img.width - 36 - patch.width, x0 + 34)
-        paste_y = max(210, y0 - 17)
+        paste_x = min(img.width - 36 - patch.width, x0 + 24)
+        paste_y = max(150, y0 - 14)
         img.paste(patch, (paste_x, paste_y))
         mask_draw.rectangle((paste_x, paste_y, paste_x + patch.width, paste_y + patch.height), fill=255)
 
     elif attack_type == "splicing":
-        pw, ph = box[2] - box[0], box[3] - box[1]
-        donor_bg = (253, 254, 255) if realistic_flat else (235, 243, 255)
+        pw, ph = max(20, box[2] - box[0]), max(20, box[3] - box[1])
+        donor_bg = (252, 254, 255) if realistic_flat else (235, 243, 255)
         donor = Image.new("RGB", (pw, ph), donor_bg)
         d_draw = ImageDraw.Draw(donor)
-        new_val = rng.choice([850000, 990000, 1450000])
-        forged_amt = f"-{new_val:,.2f}" if is_kbz else f"-{new_val:,} MMK"
-        d_draw.text((14, max(4, (ph - fsize) // 2)), forged_amt, fill=(18, 22, 36), font=_load_font(fsize, bold=fbold))
+        forged_txt = _forged_text_for(target_field)
+        alt_font = rng.choice(_AVAILABLE_SANS_FONTS) if (realistic_flat and _AVAILABLE_SANS_FONTS) else base_font_path
+        d_draw.text((12, max(4, (ph - fsize) // 2)), forged_txt, fill=(18, 22, 36), font=_load_font(fsize, bold=fbold, font_path=alt_font))
         donor_q45 = recompress_jpeg(donor, quality=45, subsampling=2)
         img.paste(donor_q45, (box[0], box[1]))
         mask_draw.rectangle(box, fill=255)
@@ -411,12 +504,12 @@ def _apply_tamper(
         fill_rgb = np.array([254.0, 254.0, 255.0]) if realistic_flat else np.array([239.0, 245.0, 254.0])
         smooth_fill = np.clip(0.25 * r_arr + 0.75 * fill_rgb, 0, 255).astype(np.uint8)
         img.paste(Image.fromarray(smooth_fill), (box[0], box[1]))
-        f_forged = _load_font(int(round(fsize * 1.12)), bold=fbold)
+        alt_font = rng.choice(_AVAILABLE_SANS_FONTS) if (realistic_flat and _AVAILABLE_SANS_FONTS) else base_font_path
+        f_forged = _load_font(int(round(fsize * 1.12)), bold=fbold, font_path=alt_font)
         tx, ty = finfo["xy"]
-        new_val = rng.choice([550000, 720000, 980000])
-        forged_amt = f"-{new_val:,.2f}" if is_kbz else f"-{new_val:,} MMK"
-        draw.text((tx, ty - 4), forged_amt, fill=(18, 22, 36), font=f_forged)
-        nb = _text_box(draw, (tx, ty - 4), forged_amt, f_forged)
+        forged_txt = _forged_text_for(target_field)
+        draw.text((tx, ty - 4), forged_txt, fill=(18, 22, 36), font=f_forged)
+        nb = _text_box(draw, (tx, ty - 4), forged_txt, f_forged)
         tbox = (min(box[0], nb[0] - 4), min(box[1], nb[1] - 4), max(box[2], nb[2] + 4), max(box[3], nb[3] + 4))
         mask_draw.rectangle(tbox, fill=255)
     else:

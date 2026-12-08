@@ -226,10 +226,13 @@ def main() -> None:
                 loss = loss_pix + 0.3 * loss_img
             if use_scaler:
                 scaler.scale(loss).backward()
+                scaler.unscale_(optimizer)
+                torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=2.0)
                 scaler.step(optimizer)
                 scaler.update()
             else:
                 loss.backward()
+                torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=2.0)
                 optimizer.step()
             tr_loss += float(loss.item())
             if step == 1 or step % 20 == 0 or step == n_batches:

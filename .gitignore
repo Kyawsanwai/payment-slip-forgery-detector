@@ -9,7 +9,7 @@ env/
 dist/
 build/
 .pytest_cache/
-data/
+/data/
 checkpoints/**/*.pt
 checkpoints/**/*.pth
 checkpoints/*.pt
