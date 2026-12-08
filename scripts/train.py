@@ -139,7 +139,8 @@ def main() -> None:
 
     torch.manual_seed(args.seed)
     device = "cuda" if torch.cuda.is_available() else ("mps" if torch.backends.mps.is_available() else "cpu")
-    use_amp = (device == "cuda") and not args.no_amp
+    use_amp = (device in ("cuda", "mps")) and not args.no_amp
+    use_scaler = (device == "cuda") and use_amp
     num_workers = (2 if device == "cuda" else 0) if args.num_workers < 0 else args.num_workers
 
     ds = ReceiptTamperDataset(
@@ -180,7 +181,7 @@ def main() -> None:
 
     model = build_model(args.arch).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=1e-4)
-    scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
+    scaler = torch.amp.GradScaler("cuda", enabled=use_scaler)
 
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -193,7 +194,7 @@ def main() -> None:
         model.load_state_dict(ckpt["model_state"])
         if "optimizer_state" in ckpt:
             optimizer.load_state_dict(ckpt["optimizer_state"])
-        if use_amp and "scaler_state" in ckpt:
+        if use_scaler and "scaler_state" in ckpt:
             scaler.load_state_dict(ckpt["scaler_state"])
         start_epoch = int(ckpt.get("epoch", 0)) + 1
         best_val = float(ckpt.get("best_val", float("inf")))
@@ -218,14 +219,18 @@ def main() -> None:
             optimizer.zero_grad(set_to_none=True)
             masks = batch["mask"].to(device, non_blocking=True)
             labels = batch["label"].to(device, non_blocking=True).unsqueeze(1)
-            with torch.amp.autocast("cuda", enabled=use_amp):
+            with torch.amp.autocast(device_type=device, dtype=torch.float16, enabled=use_amp):
                 pix_logits, img_logit = forward_batch(model, args.arch, batch, device)
                 loss_pix = 0.5 * F.binary_cross_entropy_with_logits(pix_logits, masks, pos_weight=pix_pos_weight) + 0.5 * dice_loss(pix_logits, masks)
                 loss_img = F.binary_cross_entropy_with_logits(img_logit, labels, pos_weight=img_pos_weight)
                 loss = loss_pix + 0.3 * loss_img
-            scaler.scale(loss).backward()
-            scaler.step(optimizer)
-            scaler.update()
+            if use_scaler:
+                scaler.scale(loss).backward()
+                scaler.step(optimizer)
+                scaler.update()
+            else:
+                loss.backward()
+                optimizer.step()
             tr_loss += float(loss.item())
             if step == 1 or step % 20 == 0 or step == n_batches:
                 print(
@@ -239,7 +244,7 @@ def main() -> None:
             for batch in val_loader:
                 masks = batch["mask"].to(device, non_blocking=True)
                 labels = batch["label"].to(device, non_blocking=True).unsqueeze(1)
-                with torch.amp.autocast("cuda", enabled=use_amp):
+                with torch.amp.autocast(device_type=device, dtype=torch.float16, enabled=use_amp):
                     pix_logits, img_logit = forward_batch(model, args.arch, batch, device)
                     loss_pix = 0.5 * F.binary_cross_entropy_with_logits(pix_logits, masks) + 0.5 * dice_loss(pix_logits, masks)
                     loss_img = F.binary_cross_entropy_with_logits(img_logit, labels)
