@@ -103,7 +103,13 @@ def handle_demo_sample(payload: dict) -> dict:
     if tampered and attack not in ATTACK_TYPES:
         attack = random.choice(ATTACK_TYPES)
     seed = int(payload.get("seed", random.randint(1, 99999)))
-    img, _, meta = generate_receipt_sample(seed=seed, tampered=tampered, attack_type=attack if tampered else None)
+    use_flat = bool(payload.get("realistic_flat", get_pipeline().torch_model is not None))
+    img, _, meta = generate_receipt_sample(
+        seed=seed,
+        tampered=tampered,
+        attack_type=attack if tampered else None,
+        realistic_flat=use_flat,
+    )
     out = analyze_pil_image(img, stress=payload.get("stress"))
     out["demo_meta"] = {
         "ground_truth_tampered": meta["tampered"],
