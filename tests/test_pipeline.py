@@ -89,9 +89,40 @@ class TestPaymentSlipForensics(unittest.TestCase):
         self.assertGreater(ocr._score_word_rows(drifted_boxes, empty_morph, img_height=1080)["ocr_score"], 0.3)
 
         # Verify multi-resolution realistic-flat KBZPay slips ("Quick Pay", "-45,000.00 (Ks)") have 0 false flags
-        for seed in (104, 110, 112, 918, 922, 926):
+        for seed in (104, 110, 112, 608, 618, 918, 922, 926):
             flat_auth, _, _ = generate_receipt_sample(seed=seed, tampered=False, realistic_flat=True)
             self.assertLess(ocr.analyze(flat_auth)["ocr_score"], 0.30)
+
+        # Verify erased leading hero digit creates detectable sign-to-digit gap
+        from PIL import ImageDraw
+
+        erased_img, _, erased_meta = generate_receipt_sample(seed=502, tampered=False, realistic_flat=True)
+        ax0, ay0, ax1, ay1 = erased_meta["fields"]["amount"]["bbox"]
+        amt_str = erased_meta["fields"]["amount"]["text"]
+        # Mask first digit after leading '-' using exact minus prefix width
+        lead_w = int(round((ax1 - ax0) * (1.75 / max(5, len(amt_str)))))
+        erase_x0 = ax0 + max(6, int(round((ax1 - ax0) * (0.65 / max(5, len(amt_str))))))
+        ImageDraw.Draw(erased_img).rectangle([erase_x0, ay0 - 2, ax0 + lead_w, ay1 + 2], fill=(255, 255, 255))
+        self.assertGreaterEqual(ocr.analyze(erased_img)["ocr_score"], 0.70)
+
+        # Verify semantic cross-field amount equality and malformed formatting rules
+        match_boxes = [
+            {"x1": 195, "y1": 278, "x2": 327, "y2": 310, "text": "-12,000.00"},
+            {"x1": 337, "y1": 296, "x2": 361, "y2": 310, "text": "(Ks)"},
+            {"x1": 300, "y1": 595, "x2": 420, "y2": 615, "text": "-12,000.00 Ks"},
+        ]
+        self.assertEqual(ocr._score_word_rows(match_boxes, empty_morph, img_height=1024)["ocr_score"], 0.0)
+        mismatch_boxes = [
+            {"x1": 195, "y1": 278, "x2": 327, "y2": 310, "text": "-20,000.00"},
+            {"x1": 300, "y1": 595, "x2": 420, "y2": 615, "text": "-12,000.00 Ks"},
+        ]
+        self.assertGreaterEqual(ocr._score_word_rows(mismatch_boxes, empty_morph, img_height=1024)["ocr_score"], 0.90)
+        malformed_boxes = [
+            {"x1": 164, "y1": 278, "x2": 295, "y2": 310, "text": "- 2,000"},
+            {"x1": 308, "y1": 278, "x2": 327, "y2": 309, "text": "0"},
+            {"x1": 300, "y1": 595, "x2": 420, "y2": 615, "text": "-12,000.00 Ks"},
+        ]
+        self.assertGreaterEqual(ocr._score_word_rows(malformed_boxes, empty_morph, img_height=1024)["ocr_score"], 0.90)
 
     def test_pipeline_separates_authentic_and_tampered_and_api_handlers(self) -> None:
         pipe = ReceiptForensicPipeline()

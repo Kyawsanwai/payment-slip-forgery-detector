@@ -13,6 +13,8 @@ from PIL import Image
 from scipy.ndimage import find_objects, label, uniform_filter
 
 _NUMERIC_RE = re.compile(r"[\d,.:/\-]{3,}")
+_TOKEN_RE = re.compile(r"[\d\-]")
+_AMOUNT_STR_RE = re.compile(r"([+\-]?\s*\d[\d,\s]*(?:\.\d{1,2})?)")
 
 
 class OCRLayoutAnalyzer:
@@ -69,7 +71,7 @@ class OCRLayoutAnalyzer:
         detections = reader.readtext(np.asarray(img), detail=1)
         boxes = []
         for quad, text, conf in detections:
-            if conf < 0.25 or not _NUMERIC_RE.search(text):
+            if conf < 0.25 or not _TOKEN_RE.search(text):
                 continue
             xs = [p[0] for p in quad]
             ys = [p[1] for p in quad]
@@ -95,7 +97,7 @@ class OCRLayoutAnalyzer:
         boxes = []
         for line in (res or []):
             for quad, (text, conf) in (line or []):
-                if conf < 0.25 or not _NUMERIC_RE.search(text):
+                if conf < 0.25 or not _TOKEN_RE.search(text):
                     continue
                 xs = [p[0] for p in quad]
                 ys = [p[1] for p in quad]
@@ -182,8 +184,119 @@ class OCRLayoutAnalyzer:
                         }
                     )
 
+        flagged.extend(self._check_semantic_amounts(word_boxes, img_height=img_height))
         score = max([morph_result["ocr_score"]] + [f["severity"] for f in flagged]) if flagged else 0.0
         return {"ocr_score": round(float(np.clip(score, 0.0, 1.0)), 4), "suspicious_fields": flagged, "backend": self.backend}
+
+    def _check_semantic_amounts(self, word_boxes: list[dict], img_height: int | None) -> list[dict]:
+        """Verify Hero Amount formatting and cross-field equality with Detail Amount rows."""
+        if not word_boxes:
+            return []
+        eff_h = float(img_height or max(b["y2"] for b in word_boxes))
+        body = [
+            b for b in word_boxes
+            if 0.14 * eff_h <= 0.5 * (b["y1"] + b["y2"]) <= 0.85 * eff_h
+        ]
+        if not body:
+            return []
+
+        rows: list[list[dict]] = []
+        for b in sorted(body, key=lambda d: 0.5 * (d["y1"] + d["y2"])):
+            cy = 0.5 * (b["y1"] + b["y2"])
+            h = max(1, b["y2"] - b["y1"])
+            placed = False
+            for r in rows:
+                rcy = float(np.mean([0.5 * (x["y1"] + x["y2"]) for x in r]))
+                rh = float(np.mean([max(1, x["y2"] - x["y1"]) for x in r]))
+                if abs(cy - rcy) <= 0.65 * max(h, rh):
+                    r.append(b)
+                    placed = True
+                    break
+            if not placed:
+                rows.append([b])
+
+        findings: list[dict] = []
+        hero_parsed: tuple[float, str, list[int]] | None = None
+        detail_candidates: list[tuple[float, str, list[int]]] = []
+
+        for r in rows:
+            r.sort(key=lambda d: d["x1"])
+            row_h = float(np.median([max(1, b["y2"] - b["y1"]) for b in r]))
+            row_cy = float(np.median([0.5 * (b["y1"] + b["y2"]) for b in r]))
+            is_hero = row_h >= 0.024 * eff_h and row_cy <= 0.44 * eff_h
+            # On non-hero rows, only inspect the rightmost cluster (skipping left-column labels)
+            if not is_hero:
+                segs: list[list[dict]] = [[r[0]]]
+                for b in r[1:]:
+                    if (b["x1"] - segs[-1][-1]["x2"]) > max(32.0, 2.2 * row_h):
+                        segs.append([b])
+                    else:
+                        segs[-1].append(b)
+                toks = segs[-1]
+            else:
+                toks = r
+
+            core_toks = [
+                b for b in toks
+                if b["text"].strip().lower() not in ("ks", "(ks)", "mmk", "thb", "usd")
+            ]
+            if not core_toks:
+                continue
+            raw_joined = " ".join(b["text"].strip() for b in core_toks)
+            has_unit = len(core_toks) < len(toks) or bool(re.search(r"\b(ks|mmk|thb|usd)\b", raw_joined, re.I))
+            cleaned = re.sub(r"\(?[kK][sS]\)?|MMK|THB|USD", "", raw_joined).strip()
+            if any(ch in cleaned for ch in ("/", ":", "*")) or re.search(r"\d{10,}", re.sub(r"[\s+\-]", "", cleaned)):
+                continue
+            m = _AMOUNT_STR_RE.search(cleaned)
+            if not m:
+                continue
+            amt_raw = m.group(1).strip()
+            if not (is_hero or has_unit or "," in amt_raw or "." in amt_raw):
+                continue
+            bbox = [
+                min(b["x1"] for b in core_toks),
+                min(b["y1"] for b in core_toks),
+                max(b["x2"] for b in core_toks),
+                max(b["y2"] for b in core_toks),
+            ]
+            unsigned = re.sub(r"^[+\-]\s*", "", amt_raw)
+            if is_hero and (
+                re.search(r",\d{4,}", amt_raw)
+                or re.search(r",\d{3}\s+\d", amt_raw)
+                or re.search(r"\d\s+\d", unsigned)
+            ):
+                findings.append(
+                    {
+                        "bbox": bbox,
+                        "field": "Amount",
+                        "reason": f"malformed currency format '{amt_raw}'",
+                        "severity": 0.92,
+                    }
+                )
+            try:
+                val = abs(float(re.sub(r"[,\s]", "", amt_raw)))
+            except ValueError:
+                continue
+            if is_hero and hero_parsed is None:
+                hero_parsed = (val, amt_raw, bbox)
+            elif not is_hero:
+                detail_candidates.append((val, amt_raw, bbox))
+
+        if hero_parsed is not None and detail_candidates:
+            h_val, h_raw, h_bbox = hero_parsed
+            # Only flag mismatch if no detail row matches hero (avoids non-amount currency rows like fees)
+            has_match = any(abs(h_val - d_val) <= 0.01 for d_val, _, _ in detail_candidates)
+            if not has_match:
+                d_val, d_raw, _ = detail_candidates[-1]
+                findings.append(
+                    {
+                        "bbox": h_bbox,
+                        "field": "Amount",
+                        "reason": f"cross-field amount mismatch (hero={h_raw} vs detail={d_raw})",
+                        "severity": 0.96,
+                    }
+                )
+        return findings
 
     def _analyze_glyph_morphology(self, img: Image.Image) -> dict:
         """Connected-component glyph alignment & height analyzer at native resolution.
@@ -215,26 +328,28 @@ class OCRLayoutAnalyzer:
         min_area = max(20, int(round(30 * scale * scale)))
 
         glyphs: list[dict] = []
+        sign_candidates: list[dict] = []
+        min_sign_w = max(5, int(round(6 * scale)))
+        max_sign_h = max(4, int(round(18 * scale)))
         for slc in find_objects(labeled):
             if slc is None:
                 continue
             sy, sx = slc
             gh = sy.stop - sy.start
             gw = sx.stop - sx.start
+            gx1, gy1 = sx.start + x_min, sy.start + y_min
+            gx2, gy2 = sx.stop + x_min, sy.stop + y_min
+            gcy = 0.5 * (gy1 + gy2)
+            if 2 <= gh <= max_sign_h and gw >= min_sign_w and gw >= 1.4 * gh:
+                sign_candidates.append(
+                    {"x1": gx1, "y1": gy1, "x2": gx2, "y2": gy2, "h": gh, "w": gw, "cy": gcy}
+                )
             if not (min_gh <= gh <= max_gh and min_gw <= gw <= max_gw):
                 continue
             if gh * gw < min_area:
                 continue
             glyphs.append(
-                {
-                    "x1": sx.start + x_min,
-                    "y1": sy.start + y_min,
-                    "x2": sx.stop + x_min,
-                    "y2": sy.stop + y_min,
-                    "h": gh,
-                    "w": gw,
-                    "cy": 0.5 * (sy.start + sy.stop) + y_min,
-                }
+                {"x1": gx1, "y1": gy1, "x2": gx2, "y2": gy2, "h": gh, "w": gw, "cy": gcy}
             )
 
         # Group glyphs into horizontal text rows
@@ -289,7 +404,7 @@ class OCRLayoutAnalyzer:
                     continue
 
                 # Detect mixed-case English prose (e.g. "Payment", "Quick Pay", "Su Hlaing")
-                # BEFORE dropping shorter lowercase letters below 0.68*p80_h
+                # BEFORE dropping shorter lowercase letters below 0.73*p80_h
                 letter_glyphs = [g for g in seg if g["h"] >= 0.45 * p90_h and g["w"] >= 0.22 * p90_h]
                 letter_hs = np.array([g["h"] for g in letter_glyphs], dtype=np.float32)
                 is_mixed_case = False
@@ -300,7 +415,7 @@ class OCRLayoutAnalyzer:
                     is_mixed_case = lc_frac >= 0.25
 
                 # Filter out punctuation (commas, colons, hyphens, dots) and tiny noise
-                core = [g for g in seg if g["h"] >= 0.68 * p80_h and g["w"] >= 0.25 * p80_h]
+                core = [g for g in seg if g["h"] >= 0.73 * p80_h and g["w"] >= 0.25 * p80_h]
                 if len(core) < 4:
                     continue
 
@@ -365,6 +480,39 @@ class OCRLayoutAnalyzer:
                 if spacing_anom >= 0.24 and not is_mixed_case:
                     reasons.append(f"irregular digit spacing ({spacing_anom:.2f})")
                     sev = max(sev, float(np.clip((spacing_anom - 0.18) * 2.5, 0.0, 0.85)))
+
+                if is_hero_amount and len(core) >= 2:
+                    hy1 = min(g["y1"] for g in core)
+                    hy2 = max(g["y2"] for g in core)
+                    # Check A: abnormal blank gap after leading minus sign (erased leading digit)
+                    lead_signs = [
+                        s
+                        for s in sign_candidates
+                        if 0 < (core[0]["x1"] - s["x2"]) <= 2.5 * med_h
+                        and s["w"] >= 0.22 * med_h
+                        and s["h"] <= 0.35 * med_h
+                        and (hy1 + 0.15 * med_h) <= s["cy"] <= (hy2 - 0.15 * med_h)
+                    ]
+                    if lead_signs:
+                        sign = max(lead_signs, key=lambda s: s["x2"])
+                        sign_gap = core[0]["x1"] - sign["x2"]
+                        sign_ratio = sign_gap / med_h
+                        if sign_ratio >= 0.36:
+                            seg_x1 = min(seg_x1, sign["x1"])
+                            reasons.append(f"abnormal sign-to-digit gap ({sign_gap:.0f}px, {sign_ratio:.0%})")
+                            sev = max(sev, float(np.clip((sign_ratio - 0.20) * 2.5, 0.75, 1.0)))
+
+                    # Check B: blank zero-ink hole between adjacent hero digits (erased middle/decimal digit)
+                    cy0, cy1 = max(0, hy1 - y_min), max(0, hy2 - y_min)
+                    for i in range(len(core) - 1):
+                        xa, xb = core[i]["x2"], core[i + 1]["x1"]
+                        gap_w = xb - xa
+                        if gap_w >= 0.58 * med_h:
+                            cx0, cx1 = max(0, xa + 1 - x_min), max(0, xb - 1 - x_min)
+                            between_ink = int(ink[cy0:cy1, cx0:cx1].sum()) if cx1 > cx0 and cy1 > cy0 else 0
+                            if between_ink == 0:
+                                reasons.append(f"blank erased-digit gap ({gap_w:.0f}px, {gap_w / med_h:.0%})")
+                                sev = max(sev, 0.90)
 
                 if reasons:
                     field_hint = "Amount" if is_hero_amount else "Numerical/ID Field"
