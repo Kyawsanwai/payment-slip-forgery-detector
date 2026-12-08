@@ -73,14 +73,30 @@ class ReceiptForensicPipeline:
     def analyze(self, img: Image.Image) -> dict:
         """Analyze a PIL receipt image and return scores, verdict, flags, and visual overlays."""
         rgb = img.convert("RGB")
-        features = extract_all_features(rgb, size=512)
-        heatmap_native, visual_score = self._predict_visual(features)
+        # Match ReceiptTamperDataset's max_native_side=1024 cap for neural models (keep OCR at full native res)
+        visual_img = rgb
+        if self.torch_model is not None and max(rgb.size) > 1024:
+            w, h = rgb.size
+            scale = 1024.0 / float(max(w, h))
+            visual_img = rgb.resize((max(8, int(round(w * scale))), max(8, int(round(h * scale)))), resample=Image.Resampling.BILINEAR)
+
+        features = extract_all_features(visual_img, size=512)
+        heatmap_vis, visual_score = self._predict_visual(features)
+        if visual_img.size != rgb.size:
+            heatmap_native = np.asarray(
+                Image.fromarray(heatmap_vis, mode="F").resize(rgb.size, resample=Image.Resampling.BILINEAR),
+                dtype=np.float32,
+            )
+            ela_uint8 = np.clip(features["ela"] * 255.0, 0, 255).astype(np.uint8)
+            ela_img = Image.fromarray(ela_uint8, mode="RGB").resize(rgb.size, resample=Image.Resampling.BILINEAR)
+        else:
+            heatmap_native = heatmap_vis
+            ela_uint8 = np.clip(features["ela"] * 255.0, 0, 255).astype(np.uint8)
+            ela_img = Image.fromarray(ela_uint8, mode="RGB")
+
         ocr_out = self.ocr.analyze(rgb)
         fused = fuse_predictions(heatmap_native, visual_score, ocr_out)
-
         overlay = render_red_overlay(rgb, heatmap_native, fused["suspicious_fields"])
-        ela_uint8 = np.clip(features["ela"] * 255.0, 0, 255).astype(np.uint8)
-        ela_img = Image.fromarray(ela_uint8, mode="RGB")
 
         return {
             **fused,
