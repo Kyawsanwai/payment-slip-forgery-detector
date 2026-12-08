@@ -9,9 +9,9 @@ env/
 dist/
 build/
 .pytest_cache/
-data/generated/
-data/raw/
-data/synthetic/
+data/
+checkpoints/**/*.pt
+checkpoints/**/*.pth
 checkpoints/*.pt
 checkpoints/*.pth
 *.log
