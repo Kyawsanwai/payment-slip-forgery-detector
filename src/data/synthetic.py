@@ -250,24 +250,8 @@ def _render_kbz_style_receipt(
             }
             y += 46
 
-    f_btn = _load_font(22, bold=False, font_path=font_path)
-    btn_x0, btn_x1 = 138, width - 138
-    if is_details_screen:
-        # Details screen footer: single light outlined "Save E-receipt" button
-        btn_y0 = min(height - 96, max(y + 42, 740))
-        draw.rounded_rectangle(
-            [btn_x0, btn_y0, btn_x1, btn_y0 + 54],
-            radius=8,
-            fill=(248, 249, 251),
-            outline=(220, 224, 230),
-            width=2,
-        )
-        sv_txt = "Save E-receipt"
-        sv_bw = draw.textlength(sv_txt, font=f_btn)
-        draw.text(((width - sv_bw) / 2, btn_y0 + 14), sv_txt, fill=(45, 48, 54), font=f_btn)
-    else:
-        # Post-transfer verification block: anonymized KPay-style badge + synthetic QR code + OK / Save buttons
-        badge_x, badge_y, badge_s = 148, 706 + dy, 98
+    def _draw_footer_badge(badge_y: int, badge_s: int = 98) -> None:
+        badge_x = 148
         draw.rounded_rectangle([badge_x, badge_y, badge_x + badge_s, badge_y + badge_s], radius=18, fill=kbz_blue)
         draw.text((badge_x + 15, badge_y + 20), "KBZ", fill=(255, 255, 255), font=_load_font(26, bold=True, font_path=font_path))
         draw.text((badge_x + 24, badge_y + 52), "Mock", fill=(219, 234, 254), font=_load_font(20, bold=False, font_path=font_path))
@@ -279,6 +263,33 @@ def _render_kbz_style_receipt(
         f_cap = _load_font(16, bold=False, font_path=font_path)
         cap_w = draw.textlength(cap_txt, font=f_cap)
         draw.text(((width - cap_w) / 2, badge_y + badge_s + 16), cap_txt, fill=(43, 96, 142), font=f_cap)
+
+    btn_sz = rng.randint(22, 27) if realistic_flat else 22
+    f_btn = _load_font(btn_sz, bold=False, font_path=font_path)
+    btn_x0, btn_x1 = 138, width - 138
+    if is_details_screen:
+        # Details screen footer: light outlined "Save E-receipt" button + optional verification badge/QR
+        btn_y0 = min(height - 250, max(y + 28, 710))
+        draw.rounded_rectangle(
+            [btn_x0, btn_y0, btn_x1, btn_y0 + 54],
+            radius=8,
+            fill=(248, 249, 251),
+            outline=(220, 224, 230),
+            width=2,
+        )
+        sv_txt = "Save E-receipt"
+        sv_bw = draw.textlength(sv_txt, font=f_btn)
+        draw.text(
+            ((width - sv_bw) / 2, btn_y0 + 14),
+            sv_txt,
+            fill=(22, 25, 30) if realistic_flat else (45, 48, 54),
+            font=f_btn,
+        )
+        if rng.random() < 0.80:
+            _draw_footer_badge(min(height - 154, btn_y0 + 128), badge_s=104)
+    else:
+        # Post-transfer verification block: anonymized KPay-style badge + synthetic QR code + OK / Save buttons
+        _draw_footer_badge(706 + dy, badge_s=98)
 
         draw.rounded_rectangle([btn_x0, 888, btn_x1, 942], radius=8, fill=kbz_blue)
         ok_bw = draw.textlength("OK", font=f_btn)

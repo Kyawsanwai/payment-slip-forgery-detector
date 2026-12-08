@@ -206,6 +206,13 @@ class TestPaymentSlipForensics(unittest.TestCase):
         self.assertEqual(int(np.asarray(gen_mask).max()), 0)
         self.assertEqual(gen_meta["template"], "generic")
 
+        from src.pipeline import _is_mobile_ewallet_screenshot
+
+        kbz_auth, _, _ = generate_receipt_sample(seed=5, tampered=False, template="kbz_style", realistic_flat=True)
+        self.assertTrue(_is_mobile_ewallet_screenshot(kbz_auth))
+        self.assertFalse(_is_mobile_ewallet_screenshot(gen_img))
+        self.assertFalse(_is_mobile_ewallet_screenshot(Image.new("RGB", (600, 1200), (245, 245, 245))))
+
         # Verify FindItAgain VIA rect + polygon rasterization & unmodified donor exclusion
         via_json = (
             '{"regions": ['

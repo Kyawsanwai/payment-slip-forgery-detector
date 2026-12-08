@@ -13,6 +13,19 @@ from .models.heuristic import HeuristicForensicScorer
 from .ocr.consistency import OCRLayoutAnalyzer
 
 
+def _is_mobile_ewallet_screenshot(rgb: Image.Image) -> bool:
+    """Detect tall portrait mobile e-wallet screenshots with a colored header bar."""
+    w, h = rgb.size
+    if h / max(1.0, float(w)) < 1.85:
+        return False
+    arr = np.asarray(rgb, dtype=np.float32)
+    top = arr[: max(8, int(0.04 * h)), int(0.15 * w) : int(0.85 * w), :]
+    if top.size == 0:
+        return False
+    sat = float(np.mean(top.max(axis=2) - top.min(axis=2)))
+    return sat >= 45.0
+
+
 class ReceiptForensicPipeline:
     """Runs native-res forensic extraction, visual segmentation, OCR drift check, and fusion."""
 
@@ -46,7 +59,7 @@ class ReceiptForensicPipeline:
             self.torch_model = model
             self.model_backend = f"pytorch:{resolved_arch}"
 
-    def _predict_visual(self, features: dict) -> tuple[np.ndarray, float]:
+    def _predict_visual(self, features: dict, mask_app_footer: bool = False) -> tuple[np.ndarray, float]:
         if self.torch_model is None:
             return self.heuristic.predict(features)
 
@@ -68,12 +81,20 @@ class ReceiptForensicPipeline:
             img_prob = float(torch.sigmoid(img_logit)[0, 0].cpu().item())
 
         heatmap_native = np.clip(unletterbox_mask(prob_512, features["letterbox_meta"]), 0.0, 1.0)
-        # Blend localized pixel-heatmap evidence (top 1% hottest pixels) with global img_prob
-        # so isolated edge speckles on unseen screenshots cannot force false positives
-        vals = heatmap_native.ravel()
+        if mask_app_footer:
+            # Exclude phone status bar (top 10%) and app footer chrome (Save E-receipt / QR badge)
+            h = heatmap_native.shape[0]
+            y0, y1 = int(0.10 * h), int(0.66 * h)
+            heatmap_native[:y0, :] = 0.0
+            heatmap_native[y1:, :] = 0.0
+            vals = heatmap_native[y0:y1, :].ravel()
+            if vals.size == 0:
+                vals = heatmap_native.ravel()
+        else:
+            vals = heatmap_native.ravel()
         k = max(25, int(0.01 * vals.size))
         mask_score = float(np.mean(np.partition(vals, -k)[-k:]))
-        visual_score = float(np.clip(0.70 * mask_score + 0.30 * img_prob, 0.0, 1.0))
+        visual_score = float(np.clip(0.85 * mask_score + 0.15 * img_prob, 0.0, 1.0))
         return heatmap_native, visual_score
 
     def analyze(self, img: Image.Image) -> dict:
@@ -87,7 +108,10 @@ class ReceiptForensicPipeline:
             visual_img = rgb.resize((max(8, int(round(w * scale))), max(8, int(round(h * scale)))), resample=Image.Resampling.BILINEAR)
 
         features = extract_all_features(visual_img, size=512)
-        heatmap_vis, visual_score = self._predict_visual(features)
+        heatmap_vis, visual_score = self._predict_visual(
+            features,
+            mask_app_footer=_is_mobile_ewallet_screenshot(rgb),
+        )
         if visual_img.size != rgb.size:
             heatmap_native = np.asarray(
                 Image.fromarray(heatmap_vis, mode="F").resize(rgb.size, resample=Image.Resampling.BILINEAR),
