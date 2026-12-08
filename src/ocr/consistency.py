@@ -194,16 +194,25 @@ class OCRLayoutAnalyzer:
         gray = 0.299 * arr[:, :, 0] + 0.587 * arr[:, :, 1] + 0.114 * arr[:, :, 2]
         h, w = gray.shape
 
-        # Focus on the receipt card interior (skipping colored top header & footer watermark)
+        # Focus on the receipt card interior (skipping colored top header & footer buttons)
         y_min, y_max = int(h * 0.18), int(h * 0.88)
         x_min, x_max = int(w * 0.08), int(w * 0.94)
         crop = gray[y_min:y_max, x_min:x_max]
+        scale = w / 540.0
 
-        local_bg = uniform_filter(crop, size=29, mode="reflect")
-        ink = ((local_bg - crop) > 0.14) & (crop < 0.72)
+        # Mask out dense graphic blocks (QR codes, barcodes, app badges) without clipping large hero digits
+        win_bg = max(15, int(round(29 * scale)) | 1)
+        win_qr = max(45, int(round(85 * scale)) | 1)
+        local_bg = uniform_filter(crop, size=win_bg, mode="reflect")
+        dense_graphic = uniform_filter((crop < 0.72).astype(np.float32), size=win_qr, mode="reflect") > 0.32
+        ink = ((local_bg - crop) > 0.14) & (crop < 0.72) & (~dense_graphic)
         labeled, num = label(ink)
         if num == 0:
             return {"ocr_score": 0.0, "suspicious_fields": [], "backend": self.backend}
+
+        min_gh, max_gh = max(6, int(round(8 * scale))), int(round(72 * scale))
+        min_gw, max_gw = max(2, int(round(3 * scale))), int(round(58 * scale))
+        min_area = max(20, int(round(30 * scale * scale)))
 
         glyphs: list[dict] = []
         for slc in find_objects(labeled):
@@ -212,9 +221,9 @@ class OCRLayoutAnalyzer:
             sy, sx = slc
             gh = sy.stop - sy.start
             gw = sx.stop - sx.start
-            if not (8 <= gh <= 68 and 3 <= gw <= 54):
+            if not (min_gh <= gh <= max_gh and min_gw <= gw <= max_gw):
                 continue
-            if gh * gw < 30:
+            if gh * gw < min_area:
                 continue
             glyphs.append(
                 {
@@ -253,7 +262,7 @@ class OCRLayoutAnalyzer:
             segments: list[list[dict]] = [[r[0]]]
             for g in r[1:]:
                 gap = g["x1"] - segments[-1][-1]["x2"]
-                if gap > max(26.0, 2.0 * row_med_h):
+                if gap > max(26.0 * scale, 2.0 * row_med_h):
                     segments.append([g])
                 else:
                     segments[-1].append(g)
@@ -268,27 +277,40 @@ class OCRLayoutAnalyzer:
 
                 hs = np.array([g["h"] for g in seg], dtype=np.float32)
                 p80_h = float(np.percentile(hs, 80))
+                p90_h = float(np.percentile(hs, 90))
 
                 # Target numerical/value fields: hero amount row OR right-hand value column
-                is_hero_amount = p80_h >= 24.0
+                is_hero_amount = p80_h >= 24.0 * scale
                 is_value_col = seg_x1 >= int(w * 0.40)
                 if not (is_hero_amount or is_value_col):
                     continue
+
+                # Detect mixed-case English prose (e.g. "Payment", "Quick Pay", "Su Hlaing")
+                # BEFORE dropping shorter lowercase letters below 0.68*p80_h
+                letter_hs = np.array(
+                    [g["h"] for g in seg if g["h"] >= 0.45 * p90_h and g["w"] >= 0.22 * p90_h],
+                    dtype=np.float32,
+                )
+                is_mixed_case = False
+                if not is_hero_amount and len(letter_hs) >= 4:
+                    max_lh = float(np.max(letter_hs))
+                    # In mixed-case words with or without descenders (y, p, g), lowercase x-height sits at 0.50-0.84*max
+                    lc_frac = float(np.mean((letter_hs >= 0.50 * max_lh) & (letter_hs <= 0.84 * max_lh)))
+                    is_mixed_case = lc_frac >= 0.25
 
                 # Filter out punctuation (commas, colons, hyphens, dots) and tiny noise
                 core = [g for g in seg if g["h"] >= 0.68 * p80_h and g["w"] >= 0.25 * p80_h]
                 if len(core) < 4:
                     continue
 
-                # Exclude trailing lowercase unit glyph (e.g. 's' in 'Ks') from height-ratio checks
+                # Exclude trailing smaller-font currency/unit suffix glyphs (e.g. 'Ks', '(Ks)')
+                while len(core) >= 5:
+                    prev_med_h = float(np.median([g["h"] for g in core[:-1]]))
+                    if core[-1]["h"] < 0.82 * prev_med_h:
+                        core = core[:-1]
+                    else:
+                        break
                 core_hs = np.array([g["h"] for g in core], dtype=np.float32)
-                max_h = float(np.max(core_hs))
-                lowercase_band = (core_hs >= 0.68 * max_h) & (core_hs <= 0.84 * max_h)
-                is_mixed_case = (not is_hero_amount) and (float(np.mean(lowercase_band)) >= 0.25)
-
-                if len(core) >= 5 and core[-1]["h"] < 0.82 * float(np.median(core_hs[:-1])):
-                    core = core[:-1]
-                    core_hs = core_hs[:-1]
 
                 core_y2 = np.array([g["y2"] for g in core], dtype=np.float32)
                 med_h = float(np.median(core_hs)) + 1e-5
@@ -314,13 +336,22 @@ class OCRLayoutAnalyzer:
 
                 reasons = []
                 sev = 0.0
-                if (drift_px >= 2.5 and drift_ratio >= 0.13 and not is_mixed_case) or (
-                    upward_drift_px >= 3.0 and upward_drift_ratio >= 0.16
+                min_drift_px = 2.5 * scale
+                min_up_px = 3.0 * scale
+                if (drift_px >= min_drift_px and drift_ratio >= 0.13 and not is_mixed_case) or (
+                    upward_drift_px >= min_up_px and upward_drift_ratio >= 0.16 and not is_mixed_case
                 ):
                     eff_px = drift_px if not is_mixed_case else upward_drift_px
                     eff_ratio = drift_ratio if not is_mixed_case else upward_drift_ratio
                     reasons.append(f"baseline drift {eff_px:.1f}px ({eff_ratio:.0%})")
                     sev = max(sev, float(np.clip((eff_ratio - 0.08) * 3.8, 0.0, 1.0)))
+                elif upward_drift_px >= min_up_px and upward_drift_ratio >= 0.18:
+                    # Catch 50/50 height-split forged digit IDs where all digits shift upward together
+                    # (unlike mixed-case words where only 1-2 descenders drop below baseline)
+                    lifted_count = int(np.sum((med_y2 - core_y2) >= min_up_px))
+                    if lifted_count >= 2:
+                        reasons.append(f"baseline drift {upward_drift_px:.1f}px ({upward_drift_ratio:.0%})")
+                        sev = max(sev, float(np.clip((upward_drift_ratio - 0.08) * 3.8, 0.0, 1.0)))
                 if height_ratio >= 0.17 and not is_mixed_case:
                     reasons.append(f"font-height mismatch ({height_ratio:.0%})")
                     sev = max(sev, float(np.clip((height_ratio - 0.10) * 3.2, 0.0, 1.0)))

@@ -88,6 +88,11 @@ class TestPaymentSlipForensics(unittest.TestCase):
         ]
         self.assertGreater(ocr._score_word_rows(drifted_boxes, empty_morph, img_height=1080)["ocr_score"], 0.3)
 
+        # Verify multi-resolution realistic-flat KBZPay slips ("Quick Pay", "-45,000.00 (Ks)") have 0 false flags
+        for seed in (104, 110, 112):
+            flat_auth, _, _ = generate_receipt_sample(seed=seed, tampered=False, realistic_flat=True)
+            self.assertLess(ocr.analyze(flat_auth)["ocr_score"], 0.30)
+
     def test_pipeline_separates_authentic_and_tampered_and_api_handlers(self) -> None:
         pipe = ReceiptForensicPipeline()
         auth_scores = []

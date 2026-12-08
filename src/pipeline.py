@@ -62,7 +62,13 @@ class ReceiptForensicPipeline:
             img_prob = float(torch.sigmoid(img_logit)[0, 0].cpu().item())
 
         heatmap_native = np.clip(unletterbox_mask(prob_512, features["letterbox_meta"]), 0.0, 1.0)
-        return heatmap_native, img_prob
+        # Blend localized pixel-heatmap evidence (top 0.5% hottest pixels) with global img_prob
+        # so an uncalibrated/biased cls_head cannot force FPR=1.0 when pixel probabilities are near 0
+        vals = heatmap_native.ravel()
+        k = max(25, int(0.005 * vals.size))
+        mask_score = float(np.mean(np.partition(vals, -k)[-k:]))
+        visual_score = float(np.clip(0.70 * mask_score + 0.30 * img_prob, 0.0, 1.0))
+        return heatmap_native, visual_score
 
     def analyze(self, img: Image.Image) -> dict:
         """Analyze a PIL receipt image and return scores, verdict, flags, and visual overlays."""
