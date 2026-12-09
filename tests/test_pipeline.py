@@ -5,13 +5,14 @@ from __future__ import annotations
 import base64
 import io
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
 import unittest
 import numpy as np
 
-from app.api import handle_analyze_json, handle_demo_sample
+from app.api import FASTAPI_AVAILABLE, _resolve_static_asset, app, handle_analyze_json, handle_demo_sample
 from src.data.compression import recompress_jpeg, recompress_pair, simulate_platform
 from src.data.datasets import ReceiptTamperDataset
 from src.data.synthetic import ATTACK_TYPES, generate_dataset, generate_receipt_sample
@@ -260,6 +261,53 @@ class TestPaymentSlipForensics(unittest.TestCase):
 
             md = run_benchmark(samples=2, data_dir=str(out_dir), split="train", device="cpu", ocr_backend="morphology")
             self.assertIn("data=`converted:train`, n=2", md)
+
+    def test_web_demo_assets_report_exports_and_docker_config(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        html = (root / "app" / "static" / "index.html").read_text(encoding="utf-8")
+        for token in ("exportJsonBtn", "printReportBtn", "@media print", "buildPlainEnglishSummary"):
+            self.assertIn(token, html)
+
+        referenced = set(re.findall(r"/assets/([A-Za-z0-9_./-]+)", html))
+        self.assertGreaterEqual(len(referenced), 2)
+        for rel in referenced:
+            resolved = _resolve_static_asset(rel)
+            self.assertIsNotNone(resolved, f"Missing static asset: {rel}")
+
+        # Verify directory traversal is blocked
+        self.assertIsNone(_resolve_static_asset("../api.py"))
+        self.assertIsNone(_resolve_static_asset("%2e%2e/api.py"))
+        self.assertIsNone(_resolve_static_asset("does_not_exist.png"))
+
+        dockerfile = (root / "Dockerfile").read_text(encoding="utf-8")
+        self.assertIn("EXPOSE 7860", dockerfile)
+        self.assertIn("uvicorn app.api:app", dockerfile)
+        self.assertTrue((root / ".dockerignore").is_file())
+
+        if FASTAPI_AVAILABLE and app is not None:
+            from fastapi import HTTPException
+            from app.api import health, index, serve_asset
+
+            self.assertIn("Payment Slip Forgery Detector", index())
+            self.assertEqual(health()["status"], "ok")
+            first_asset = sorted(referenced)[0]
+            resp_file = serve_asset(first_asset)
+            self.assertEqual(Path(resp_file.path).name, Path(first_asset).name)
+            with self.assertRaises(HTTPException) as ctx:
+                serve_asset("..%2Fapi.py")
+            self.assertEqual(ctx.exception.status_code, 404)
+
+            TestClient = None
+            try:
+                from fastapi.testclient import TestClient
+            except (ImportError, RuntimeError):
+                TestClient = None
+            if TestClient is not None:
+                client = TestClient(app)
+                self.assertEqual(client.get("/").status_code, 200)
+                self.assertEqual(client.get("/health").status_code, 200)
+                self.assertEqual(client.get(f"/assets/{first_asset}").status_code, 200)
+                self.assertEqual(client.get("/assets/..%2Fapi.py").status_code, 404)
 
 
 if __name__ == "__main__":

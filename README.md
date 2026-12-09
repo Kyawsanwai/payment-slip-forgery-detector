@@ -109,6 +109,20 @@ streamlit run app/streamlit_app.py
 
 For free T4 GPU training, launch directly in Google Colab: [Open `notebooks/colab_training.ipynb` in Colab](https://colab.research.google.com/github/Kyawsanwai/payment-slip-forgery-detector/blob/main/notebooks/colab_training.ipynb).
 
+### 3. Deploy Anywhere (Docker & Hugging Face Spaces)
+Run the web demo in a reproducible CPU container (mounts your trained `checkpoints/` or automatically falls back to heuristic forensic scoring if no `.pt` file is supplied):
+```bash
+docker build -t payment-slip-detector .
+docker run --rm -p 7860:7860 -v "$(pwd)/checkpoints:/app/checkpoints:ro" payment-slip-detector
+```
+Then open `http://127.0.0.1:7860`.
+
+**To host a live URL on Hugging Face Spaces (free CPU tier):**
+1. Create a new Space on `huggingface.co/new-space` and pick **Docker** as the Space SDK (the Space listens on port `7860`, matching `Dockerfile`).
+2. Push this repository (`app/`, `src/`, `Dockerfile`, `.dockerignore`) to your Space remote.
+3. *(Optional)* Upload `checkpoints/proposed_dual_stream.pt` into `checkpoints/` in your Space repo (and remove `checkpoints/` from `.dockerignore`) to run with trained Dual-Stream weights, or leave it empty to use the built-in heuristic fallback.
+4. Add a `README.md` YAML header in your Space (`sdk: docker`, `app_port: 7860`) and open the public `https://huggingface.co/spaces/<user>/<space>` URL on any phone or laptop.
+
 ---
 
 ## Datasets & Directory Layout

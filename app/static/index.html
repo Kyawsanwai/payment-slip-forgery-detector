@@ -2,155 +2,1137 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="theme-color" content="#0f172a" />
-  <title>Payment Slip Forgery Detector</title>
+  <meta name="theme-color" content="#F3F5F6" />
+  <title>Payment Slip Forgery Detector — Forensic Loupe</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --bg: #0b1120; --card: #111827; --border: #1f2937;
-      --text: #f8fafc; --muted: #94a3b8; --accent: #3b82f6;
-      --red: #ef4444; --amber: #f59e0b; --green: #10b981;
+      /* Sampled directly from hero.png left 15% strip via limora-unslop/scripts/sample-color.mjs */
+      --bg: #F3F5F6;
+      --surface: #FFFFFF;
+      --surface-subtle: #F8FAFC;
+      --border: #E2E6EE;
+      --border-strong: #CBD3E1;
+      --ink: #111318;
+      --muted: #525B6B;
+      --accent: #2563EB;
+      --accent-hover: #1D4ED8;
+      --accent-soft: #EFF4FF;
+      --amber: #D97706;
+      --amber-soft: #FEF3C7;
+      --red: #DC2626;
+      --red-soft: #FEE2E2;
+      --green: #059669;
+      --green-soft: #D1FAE5;
+      --shadow-sm: 0 1px 2px rgba(17, 19, 24, 0.04), 0 6px 20px rgba(17, 19, 24, 0.04);
+      --radius-lg: 16px;
+      --radius-md: 12px;
+      --radius-sm: 8px;
+      --font-display: "Space Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     }
+
     * { box-sizing: border-box; }
+
+    html { scroll-behavior: smooth; }
+
     body {
-      margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg); color: var(--text); line-height: 1.5; padding: 16px;
+      margin: 0;
+      font-family: var(--font-sans);
+      font-size: 15px;
+      line-height: 1.55;
+      color: var(--ink);
+      background: var(--bg);
+      padding: 24px 16px 48px;
+      -webkit-font-smoothing: antialiased;
     }
-    .wrap { max-width: 1080px; margin: 0 auto; }
-    header { margin-bottom: 18px; }
-    h1 { font-size: 1.45rem; margin: 0 0 4px; }
-    .sub { color: var(--muted); font-size: 0.9rem; margin: 0; }
+
+    .wrap {
+      max-width: 1120px;
+      margin: 0 auto;
+    }
+
+    /* Hairline 8x8 optical registration signature */
+    .crosshair-card {
+      position: relative;
+    }
+    .crosshair-card::before,
+    .crosshair-card::after {
+      content: "+";
+      position: absolute;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 1;
+      color: var(--border-strong);
+      pointer-events: none;
+      user-select: none;
+    }
+    .crosshair-card::before { top: 10px; left: 12px; }
+    .crosshair-card::after { bottom: 10px; right: 12px; }
+
+    /* Hero Banner */
+    .hero-card {
+      position: relative;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      overflow: hidden;
+      margin-bottom: 24px;
+      min-height: 310px;
+      display: grid;
+      grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+      align-items: center;
+    }
+
+    .hero-copy {
+      position: relative;
+      z-index: 2;
+      padding: 32px;
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 12px;
+    }
+
+    h1 {
+      font-family: var(--font-display);
+      font-size: clamp(1.75rem, 3vw, 2.35rem);
+      line-height: 1.15;
+      letter-spacing: -0.025em;
+      margin: 0 0 12px;
+      color: var(--ink);
+    }
+
+    .hero-sub {
+      margin: 0 0 24px;
+      font-size: 1rem;
+      color: var(--muted);
+      max-width: 48ch;
+    }
+
+    .header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .hero-art-wrap {
+      position: relative;
+      height: 100%;
+      min-height: 310px;
+      background: var(--bg);
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 30%);
+      mask-image: linear-gradient(90deg, transparent 0%, #000 30%);
+    }
+
+    .hero-art-wrap img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: right center;
+      display: block;
+    }
+
+    /* Buttons (calm neutral + single cobalt accent) */
+    button,
+    a.btn-link {
+      font-family: var(--font-sans);
+      font-size: 0.92rem;
+      font-weight: 600;
+      line-height: 1.2;
+      border-radius: var(--radius-sm);
+      padding: 12px 16px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--ink);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      text-decoration: none;
+      transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    button:hover:not(:disabled),
+    a.btn-link:hover {
+      background: var(--surface-subtle);
+      border-color: #AEB8C9;
+    }
+
+    button:focus-visible,
+    a.btn-link:focus-visible,
+    select:focus-visible,
+    .drop-zone:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    button.primary,
+    a.btn-link.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #FFFFFF;
+    }
+
+    button.primary:hover:not(:disabled),
+    a.btn-link.primary:hover {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+
+    button.subtle-btn {
+      padding: 8px 12px;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    button:disabled {
+      opacity: 0.55;
+      cursor: wait;
+    }
+
+    /* Main Surfaces */
     .panel {
-      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
-      padding: 16px; margin-bottom: 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      padding: 24px;
+      margin-bottom: 24px;
     }
-    .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-    input[type="file"] { color: var(--muted); font-size: 0.9rem; max-width: 100%; }
-    select, button {
-      background: #1e293b; color: var(--text); border: 1px solid #334155;
-      border-radius: 10px; padding: 10px 14px; font-size: 0.9rem; cursor: pointer;
+
+    .section-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
     }
-    button.primary { background: var(--accent); border-color: var(--accent); font-weight: 600; }
-    button.danger { background: #7f1d1d; border-color: #991b1b; }
-    button.safe { background: #064e3b; border-color: #065f46; }
-    button:disabled { opacity: 0.55; cursor: wait; }
-    .verdict-bar {
-      display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
+
+    .section-title {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-family: var(--font-display);
+      font-size: 1.12rem;
+      font-weight: 700;
+      margin: 0;
     }
+
+    .icon-badge {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .svg-icon {
+      width: 18px;
+      height: 18px;
+      display: block;
+    }
+
+    /* Drag & Drop Receipt Zone */
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+    }
+
+    .drop-zone {
+      border: 1.5px dashed var(--border-strong);
+      border-radius: var(--radius-md);
+      background: var(--surface);
+      padding: 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+      margin-bottom: 16px;
+    }
+
+    .drop-zone:hover,
+    .drop-zone.dragover {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    .drop-empty img {
+      width: 136px;
+      height: 136px;
+      object-fit: contain;
+      display: block;
+      margin: 0 auto 12px;
+      mix-blend-mode: multiply;
+      -webkit-mask-image: radial-gradient(circle, #000 58%, transparent 74%);
+      mask-image: radial-gradient(circle, #000 58%, transparent 74%);
+    }
+
+    .drop-title {
+      font-family: var(--font-display);
+      font-size: 1rem;
+      font-weight: 600;
+      color: var(--ink);
+      margin: 0 0 4px;
+    }
+
+    .drop-hint {
+      font-size: 0.875rem;
+      color: var(--muted);
+      margin: 0;
+    }
+
+    .drop-preview {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      text-align: left;
+    }
+
+    .preview-left {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      min-width: 0;
+    }
+
+    .preview-thumb {
+      width: 72px;
+      height: 72px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--surface-subtle);
+      object-fit: cover;
+      flex-shrink: 0;
+    }
+
+    .preview-meta {
+      min-width: 0;
+    }
+
+    .preview-name {
+      font-weight: 600;
+      color: var(--ink);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 340px;
+    }
+
+    .preview-sub {
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    /* Workbench Controls */
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .control-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .select-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 4px 8px 4px 12px;
+    }
+
+    .select-label {
+      font-size: 0.85rem;
+      font-weight: 500;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    select {
+      font-family: var(--font-sans);
+      font-size: 0.9rem;
+      font-weight: 500;
+      color: var(--ink);
+      background: transparent;
+      border: none;
+      padding: 8px 8px 8px 4px;
+      cursor: pointer;
+    }
+
+    .status {
+      margin-top: 12px;
+      font-size: 0.875rem;
+      color: var(--muted);
+      min-height: 22px;
+    }
+
+    /* Result Dossier */
+    .hidden { display: none !important; }
+
+    .verdict-top {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      align-items: flex-start;
+      justify-content: space-between;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 16px;
+    }
+
+    .verdict-identity {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+    }
+
     .badge {
-      display: inline-block; padding: 6px 14px; border-radius: 999px;
-      font-weight: 700; font-size: 0.95rem; letter-spacing: 0.04em;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 0.95rem;
+      letter-spacing: 0.04em;
     }
-    .FORGED { background: rgba(239,68,68,0.18); color: #fca5a5; border: 1px solid var(--red); }
-    .SUSPICIOUS { background: rgba(245,158,11,0.18); color: #fcd34d; border: 1px solid var(--amber); }
-    .AUTHENTIC { background: rgba(16,185,129,0.18); color: #6ee7b7; border: 1px solid var(--green); }
-    .metrics { display: flex; flex-wrap: wrap; gap: 14px; font-size: 0.9rem; color: var(--muted); }
-    .metrics b { color: var(--text); }
-    .grid {
-      display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-      gap: 14px; margin-top: 14px;
+
+    .FORGED { background: var(--red-soft); color: #991B1B; border: 1px solid #FCA5A5; }
+    .SUSPICIOUS { background: var(--amber-soft); color: #92400E; border: 1px solid #FCD34D; }
+    .AUTHENTIC { background: var(--green-soft); color: #065F46; border: 1px solid #6EE7B7; }
+
+    .meta-line {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 16px;
+      font-size: 0.875rem;
+      color: var(--muted);
     }
+
+    .meta-line strong { color: var(--ink); font-weight: 600; }
+
+    .export-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    /* Plain-English Forensic Explanation */
+    .summary-callout {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--accent);
+      border-radius: var(--radius-md);
+      padding: 16px;
+      margin-bottom: 24px;
+    }
+
+    .summary-callout[data-verdict="FORGED"] { border-left-color: var(--red); }
+    .summary-callout[data-verdict="SUSPICIOUS"] { border-left-color: var(--amber); }
+    .summary-callout[data-verdict="AUTHENTIC"] { border-left-color: var(--green); }
+
+    .summary-label {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    .summary-text {
+      margin: 0;
+      font-size: 0.975rem;
+      color: var(--ink);
+    }
+
+    /* 3 Score Breakdown Cards */
+    .score-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+
+    .score-card {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 16px;
+    }
+
+    .score-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .score-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 600;
+      font-size: 0.92rem;
+      color: var(--ink);
+    }
+
+    .score-num {
+      font-family: var(--font-display);
+      font-size: 1.5rem;
+      font-weight: 700;
+      line-height: 1;
+      color: var(--ink);
+      margin-bottom: 8px;
+    }
+
+    .meter-track {
+      height: 8px;
+      width: 100%;
+      background: var(--border);
+      border-radius: 999px;
+      overflow: hidden;
+      margin-bottom: 8px;
+    }
+
+    .meter-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: var(--accent);
+      transition: width 0.25s ease;
+    }
+
+    .meter-fill.tone-red { background: var(--red); }
+    .meter-fill.tone-amber { background: var(--amber); }
+    .meter-fill.tone-green { background: var(--green); }
+
+    .score-desc {
+      margin: 0;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    /* Flagged Findings Card */
+    .findings-card {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 16px;
+      background: var(--surface);
+      margin-bottom: 24px;
+    }
+
+    .findings-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-display);
+      font-size: 0.98rem;
+      font-weight: 700;
+      margin: 0 0 12px;
+    }
+
+    ul.flags {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .flag-item {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 12px;
+      border-radius: var(--radius-sm);
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      font-size: 0.9rem;
+    }
+
+    .flag-item.clean {
+      background: #ECFDF5;
+      border-color: #A7F3D0;
+      color: #065F46;
+    }
+
+    .severity-pill {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 4px 8px;
+      border-radius: 999px;
+      background: var(--red-soft);
+      color: #991B1B;
+    }
+
+    /* 3-Panel Visual Evidence Grid */
+    .evidence-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+
     .img-card {
-      background: #0f172a; border: 1px solid var(--border); border-radius: 12px;
-      padding: 10px; text-align: center;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
     }
-    .img-card h3 { margin: 0 0 8px; font-size: 0.85rem; color: var(--muted); font-weight: 600; }
-    .img-card img { width: 100%; height: auto; border-radius: 8px; display: block; }
-    ul.flags { margin: 10px 0 0; padding-left: 18px; color: #fca5a5; font-size: 0.9rem; }
-    .hidden { display: none; }
-    .status { color: var(--muted); font-size: 0.85rem; margin-top: 8px; }
+
+    .img-card h3 {
+      margin: 0 0 8px;
+      font-family: var(--font-display);
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .img-frame {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+      margin-bottom: 8px;
+    }
+
+    .img-frame img {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    .img-caption {
+      margin: 0;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    /* Print-Only Header */
+    .print-header {
+      display: none;
+    }
+
+    @media (max-width: 900px) {
+      .score-grid,
+      .evidence-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 780px) {
+      body { padding: 16px 12px 32px; }
+      .hero-card {
+        grid-template-columns: 1fr;
+        min-height: 0;
+      }
+      .hero-copy { padding: 24px; }
+      .hero-art-wrap {
+        min-height: 210px;
+        -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 18%);
+        mask-image: linear-gradient(180deg, transparent 0%, #000 18%);
+      }
+      .panel { padding: 16px; }
+      .controls { flex-direction: column; align-items: stretch; }
+      .control-group { width: 100%; }
+      .control-group > button,
+      .select-wrap { width: 100%; justify-content: space-between; }
+    }
+
+    @media print {
+      @page { margin: 12mm; }
+      body {
+        background: #FFFFFF;
+        color: #111318;
+        padding: 0;
+        font-size: 12px;
+      }
+      .hero-card,
+      #workbench,
+      .export-bar,
+      .crosshair-card::before,
+      .crosshair-card::after {
+        display: none !important;
+      }
+      .wrap { max-width: 100%; }
+      .panel {
+        border: none;
+        box-shadow: none;
+        padding: 0;
+        margin: 0;
+      }
+      .print-header {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        border-bottom: 2px solid #111318;
+        padding-bottom: 8px;
+        margin-bottom: 12px;
+      }
+      .print-header h2 {
+        margin: 0;
+        font-family: var(--font-display);
+        font-size: 1.15rem;
+      }
+      .print-header span {
+        font-family: var(--font-mono);
+        font-size: 0.78rem;
+        color: #525B6B;
+      }
+      .score-grid,
+      .evidence-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+        gap: 10px;
+      }
+      .summary-callout,
+      .score-card,
+      .findings-card,
+      .img-card {
+        break-inside: avoid;
+        page-break-inside: avoid;
+        margin-bottom: 12px;
+      }
+      .img-frame img {
+        max-height: 360px;
+        object-fit: contain;
+        background: #FFFFFF;
+      }
+    }
   </style>
 </head>
 <body>
   <div class="wrap">
-    <header>
-      <h1>Digital Payment Slip Forgery Detector</h1>
-      <p class="sub">Multi-Domain Visual Forensics (ELA + SRM + 8&times;8 DCT) &amp; Native-Resolution OCR Layout Consistency &mdash; Web &amp; Mobile PWA Demo</p>
-    </header>
+    <!-- Hero Banner (background matched to hero.png left edge #F3F5F6) -->
+    <section class="hero-card" aria-label="Introduction">
+      <div class="hero-copy">
+        <div class="eyebrow">Multi-Domain Receipt Forensics</div>
+        <h1>Payment Slip Forgery Detector</h1>
+        <p class="hero-sub">Verify mobile transfer screenshots for localized pixel edits and digit-spacing drift — even after Viber, Telegram, or Messenger compression.</p>
+        <div class="header-actions">
+          <a href="#workbench" class="btn-link primary">Inspect a Slip</a>
+          <button type="button" id="heroDemoBtn">Run Forged Demo</button>
+        </div>
+      </div>
+      <div class="hero-art-wrap" aria-hidden="true">
+        <img src="/assets/hero.png" alt="" />
+      </div>
+    </section>
 
-    <div class="panel">
+    <!-- Inspection Workbench -->
+    <section id="workbench" class="panel crosshair-card" aria-label="Receipt inspection workbench">
+      <div class="section-head">
+        <h2 class="section-title">
+          <span class="icon-badge" aria-hidden="true">
+            <svg class="svg-icon" viewBox="0 0 24 24" fill="none">
+              <rect x="6" y="2.5" width="12" height="19" rx="2.5" fill="#FFFFFF" stroke="#111318" stroke-width="1.75"/>
+              <circle cx="12" cy="9.5" r="3" fill="#2563EB"/>
+              <path d="M10.7 9.5l0.9 0.9 1.8-1.9" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M9 15h6M9 17.5h4" stroke="#525B6B" stroke-width="1.5" stroke-linecap="round"/>
+            </svg>
+          </span>
+          Inspection Workbench
+        </h2>
+      </div>
+
+      <input id="fileInput" class="sr-only" type="file" accept="image/*" />
+
+      <div id="dropZone" class="drop-zone" tabindex="0" role="button" aria-label="Upload a mobile payment slip screenshot">
+        <div id="dropEmpty" class="drop-empty">
+          <img src="/assets/empty_state.png" alt="Mobile payment slip beneath a forensic magnifying loupe" />
+          <p class="drop-title">Drop a payment slip screenshot here, or click to browse</p>
+          <p class="drop-hint">Supports PNG or JPEG screenshots from phone galleries and desktop chats. Nothing is stored permanently.</p>
+        </div>
+        <div id="dropPreview" class="drop-preview hidden">
+          <div class="preview-left">
+            <img id="previewThumb" class="preview-thumb" alt="Selected payment slip preview" />
+            <div class="preview-meta">
+              <div id="previewName" class="preview-name">receipt.png</div>
+              <div id="previewSub" class="preview-sub">Ready for forensic inspection</div>
+            </div>
+          </div>
+          <button type="button" id="clearFileBtn" class="subtle-btn">Remove</button>
+        </div>
+      </div>
+
       <div class="controls">
-        <input id="fileInput" type="file" accept="image/*" />
-        <select id="stressSelect" title="Simulate social-media re-compression">
-          <option value="none">No extra compression</option>
-          <option value="viber">Simulate Viber (Q72)</option>
-          <option value="messenger">Simulate Messenger (Q65)</option>
-          <option value="telegram">Simulate Telegram (Q78)</option>
-          <option value="q90">Stress-test JPEG Q90</option>
-          <option value="q75">Stress-test JPEG Q75</option>
-          <option value="q50">Stress-test JPEG Q50</option>
-        </select>
-        <button id="analyzeBtn" class="primary">Analyze Slip</button>
-        <button id="demoForgedBtn" class="danger">Try Forged Demo Slip</button>
-        <button id="demoAuthBtn" class="safe">Try Authentic Demo Slip</button>
-      </div>
-      <div id="statusMsg" class="status">Upload any receipt from your phone gallery/computer or click a demo button above.</div>
-    </div>
+        <div class="control-group">
+          <div class="select-wrap" title="Optionally re-compress the receipt to test social media degradation">
+            <svg class="svg-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <rect x="3" y="3" width="18" height="18" rx="3" fill="#FFFFFF" stroke="#111318" stroke-width="1.75"/>
+              <path d="M9 3v18M15 3v18M3 9h18M3 15h18" stroke="#CBD3E1" stroke-width="1.25"/>
+              <rect x="9" y="9" width="6" height="6" fill="#D97706" fill-opacity="0.28" stroke="#D97706" stroke-width="1.5"/>
+            </svg>
+            <label for="stressSelect" class="select-label">Compression</label>
+            <select id="stressSelect">
+              <option value="none">No extra compression</option>
+              <option value="viber">Simulate Viber (Q72)</option>
+              <option value="messenger">Simulate Messenger (Q65)</option>
+              <option value="telegram">Simulate Telegram (Q78)</option>
+              <option value="q90">Stress-test JPEG Q90</option>
+              <option value="q75">Stress-test JPEG Q75</option>
+              <option value="q50">Stress-test JPEG Q50</option>
+            </select>
+          </div>
+          <button type="button" id="analyzeBtn" class="primary">Inspect Payment Slip</button>
+        </div>
 
-    <div id="resultPanel" class="panel hidden">
-      <div class="verdict-bar">
+        <div class="control-group">
+          <button type="button" id="demoForgedBtn">
+            <svg class="svg-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M12 3c-1.8 0-3 1.4-2.6 3.2l.8 4.3H6.5A1.5 1.5 0 0 0 5 12v3h14v-3a1.5 1.5 0 0 0-1.5-1.5h-3.7l.8-4.3C15 4.4 13.8 3 12 3z" fill="#FFFFFF" stroke="#111318" stroke-width="1.75" stroke-linejoin="round"/>
+              <rect x="4" y="15" width="16" height="4" rx="1" fill="#2563EB"/>
+            </svg>
+            Try Forged Sample
+          </button>
+          <button type="button" id="demoAuthBtn">
+            <svg class="svg-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <rect x="5" y="3" width="14" height="18" rx="2" fill="#FFFFFF" stroke="#111318" stroke-width="1.75"/>
+              <path d="M8.5 12l2.2 2.2 4.8-4.8" stroke="#2563EB" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            Try Authentic Sample
+          </button>
+        </div>
+      </div>
+
+      <div id="statusMsg" class="status" role="status" aria-live="polite">Choose a screenshot above or run one of the synthetic verification samples.</div>
+    </section>
+
+    <!-- Forensic Dossier Results -->
+    <section id="resultPanel" class="panel crosshair-card hidden" aria-label="Forensic inspection dossier">
+      <div class="print-header">
+        <h2>Payment Slip Forensic Inspection Report</h2>
+        <span id="printTimestamp"></span>
+      </div>
+
+      <div class="verdict-top">
         <div>
-          <span id="verdictBadge" class="badge"></span>
-          <span id="demoMeta" class="sub" style="margin-left:8px;"></span>
+          <div class="verdict-identity">
+            <span id="verdictBadge" class="badge"></span>
+            <span id="demoMeta" class="meta-line"></span>
+          </div>
+          <div class="meta-line" style="margin-top: 8px;">
+            <span>Resolution: <strong id="dimsVal">-</strong></span>
+            <span>Engine: <strong id="engineVal">-</strong></span>
+          </div>
         </div>
-        <div class="metrics">
-          <span>Tamper Score: <b id="scoreVal">-</b></span>
-          <span>Visual: <b id="visVal">-</b></span>
-          <span>OCR Layout: <b id="ocrVal">-</b></span>
-          <span>Engine: <b id="engineVal">-</b></span>
+
+        <div class="export-bar">
+          <button type="button" id="exportJsonBtn">
+            <svg class="svg-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M6 3h8l4 4v14H6V3z" fill="#FFFFFF" stroke="#111318" stroke-width="1.75" stroke-linejoin="round"/>
+              <path d="M12 10v6m0 0l-2.5-2.5M12 16l2.5-2.5" stroke="#2563EB" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            Download JSON Report
+          </button>
+          <button type="button" id="printReportBtn">
+            <svg class="svg-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M7 8V4h10v4M6 17H4v-6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v6h-2" stroke="#111318" stroke-width="1.75" stroke-linejoin="round"/>
+              <rect x="7" y="14" width="10" height="7" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.75" stroke-linejoin="round"/>
+            </svg>
+            Print / Save PDF Report
+          </button>
         </div>
       </div>
 
-      <ul id="flagList" class="flags"></ul>
+      <div id="verdictCallout" class="summary-callout" data-verdict="AUTHENTIC">
+        <div class="summary-label">Plain-English Verdict Explanation</div>
+        <p id="verdictSummary" class="summary-text">-</p>
+      </div>
 
-      <div class="grid">
+      <div class="score-grid">
+        <div class="score-card">
+          <div class="score-head">
+            <div class="score-title-wrap">
+              <svg class="svg-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" fill="#FFFFFF" stroke="#111318" stroke-width="1.75"/>
+                <path d="M8.5 12.2l2.3 2.3 4.7-4.8" stroke="#2563EB" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              Overall Tamper Score
+            </div>
+          </div>
+          <div id="scoreVal" class="score-num">-</div>
+          <div class="meter-track"><div id="scoreBar" class="meter-fill"></div></div>
+          <p class="score-desc">Thresholds: &lt;40% Authentic &middot; 40&ndash;61% Suspicious &middot; &ge;62% Forged.</p>
+        </div>
+
+        <div class="score-card">
+          <div class="score-head">
+            <div class="score-title-wrap">
+              <svg class="svg-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <rect x="3" y="3" width="18" height="18" rx="3" fill="#FFFFFF" stroke="#111318" stroke-width="1.75"/>
+                <path d="M9 3v18M15 3v18M3 9h18M3 15h18" stroke="#CBD3E1" stroke-width="1.25"/>
+                <rect x="9" y="9" width="6" height="6" fill="#D97706" fill-opacity="0.28" stroke="#D97706" stroke-width="1.5"/>
+              </svg>
+              Visual Forensics (RGB + ELA/SRM/DCT)
+            </div>
+          </div>
+          <div id="visVal" class="score-num">-</div>
+          <div class="meter-track"><div id="visBar" class="meter-fill"></div></div>
+          <p class="score-desc">Finds spliced pixels, smoothing wipeout, and 8&times;8 JPEG compression inconsistencies.</p>
+        </div>
+
+        <div class="score-card">
+          <div class="score-head">
+            <div class="score-title-wrap">
+              <svg class="svg-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M4 16L16 4l4 4L8 20H4v-4z" fill="#FFFFFF" stroke="#111318" stroke-width="1.75" stroke-linejoin="round"/>
+                <path d="M11 9l2 2M14 6l2 2M8 12l2 2" stroke="#2563EB" stroke-width="1.6" stroke-linecap="round"/>
+              </svg>
+              OCR &amp; Digit Layout
+            </div>
+          </div>
+          <div id="ocrVal" class="score-num">-</div>
+          <div class="meter-track"><div id="ocrBar" class="meter-fill"></div></div>
+          <p class="score-desc">Checks shifted text baselines, uneven font heights, and erased-digit spacing gaps.</p>
+        </div>
+      </div>
+
+      <div class="findings-card">
+        <h3 class="findings-title">
+          <svg class="svg-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <circle cx="10.5" cy="10.5" r="6" fill="#FFFFFF" stroke="#111318" stroke-width="1.75"/>
+            <path d="M15 15l5 5" stroke="#111318" stroke-width="2" stroke-linecap="round"/>
+            <path d="M8.5 10.5a2 2 0 0 1 2-2" stroke="#D97706" stroke-width="1.75" stroke-linecap="round"/>
+          </svg>
+          Flagged Regions &amp; Layout Checks
+        </h3>
+        <ul id="flagList" class="flags"></ul>
+      </div>
+
+      <div class="evidence-grid">
         <div class="img-card">
           <h3>Input Payment Slip</h3>
-          <img id="origImg" alt="Original slip" />
+          <div class="img-frame"><img id="origImg" alt="Analyzed payment slip" /></div>
+          <p class="img-caption">Receipt image inspected at native resolution after any selected compression stress.</p>
         </div>
         <div class="img-card">
           <h3>Tamper Localization Heatmap</h3>
-          <img id="overlayImg" alt="Forensic red overlay" />
+          <div class="img-frame"><img id="overlayImg" alt="Red tamper localization heatmap overlay" /></div>
+          <p class="img-caption">Warm red highlights pinpoint where pixel forensics detected edited digits or patches.</p>
         </div>
         <div class="img-card">
           <h3>Error Level Analysis (ELA)</h3>
-          <img id="elaImg" alt="ELA map" />
+          <div class="img-frame"><img id="elaImg" alt="Error Level Analysis map" /></div>
+          <p class="img-caption">Brighter high-contrast clusters show areas compressed differently from surrounding text.</p>
         </div>
       </div>
-    </div>
+    </section>
   </div>
 
   <script>
     const fileInput = document.getElementById("fileInput");
+    const dropZone = document.getElementById("dropZone");
+    const dropEmpty = document.getElementById("dropEmpty");
+    const dropPreview = document.getElementById("dropPreview");
+    const previewThumb = document.getElementById("previewThumb");
+    const previewName = document.getElementById("previewName");
+    const previewSub = document.getElementById("previewSub");
+    const clearFileBtn = document.getElementById("clearFileBtn");
     const stressSelect = document.getElementById("stressSelect");
     const statusMsg = document.getElementById("statusMsg");
     const resultPanel = document.getElementById("resultPanel");
 
+    let selectedFile = null;
+    let lastReportData = null;
+    let lastSourceLabel = null;
+
+    function buildPlainEnglishSummary(data) {
+      const pct = (v) => (Number(v || 0) * 100).toFixed(1) + "%";
+      const visHigh = (data.visual_score || 0) >= 0.55;
+      const ocrHigh = (data.ocr_score || 0) >= 0.45;
+      const drivers = [];
+      if (visHigh) drivers.push(`strong visual pixel/compression anomalies (${pct(data.visual_score)})`);
+      if (ocrHigh) drivers.push(`irregular digit spacing or baseline alignment (${pct(data.ocr_score)})`);
+
+      let base = "";
+      if (data.verdict === "FORGED") {
+        base = drivers.length
+          ? `High likelihood of tampering: the detector found ${drivers.join(" and ")}. Inspect the red regions on the heatmap before accepting this transfer.`
+          : `High likelihood of tampering (${pct(data.tamper_score)} overall tamper confidence). Inspect the highlighted regions carefully before accepting this receipt.`;
+      } else if (data.verdict === "SUSPICIOUS") {
+        base = drivers.length
+          ? `Borderline signals detected (${drivers.join(" and ")}). Verify the transaction ID and amount inside your banking app before confirming payment.`
+          : `Moderate anomaly score (${pct(data.tamper_score)}). Re-compression artifacts or faint layout irregularities make manual verification advisable.`;
+      } else {
+        base = `No localized tampering detected (${pct(data.tamper_score)} overall score). Visual compression residuals (${pct(data.visual_score)}) and OCR layout geometry (${pct(data.ocr_score)}) look consistent.`;
+      }
+
+      if (data.stress_applied && data.stress_applied !== "none") {
+        base += ` Stress simulation active: ${data.stress_applied}.`;
+      }
+      return base;
+    }
+
+    function scoreToneClass(score) {
+      if (score >= 0.62) return "tone-red";
+      if (score >= 0.40) return "tone-amber";
+      return "tone-green";
+    }
+
+    function setMeter(valId, barId, score) {
+      const clamped = Math.max(0, Math.min(1, Number(score || 0)));
+      document.getElementById(valId).textContent = (clamped * 100).toFixed(1) + "%";
+      const bar = document.getElementById(barId);
+      bar.style.width = (clamped * 100).toFixed(1) + "%";
+      bar.className = "meter-fill " + scoreToneClass(clamped);
+    }
+
+    function updateSelectedFile(file) {
+      selectedFile = file || null;
+      if (!selectedFile) {
+        fileInput.value = "";
+        dropEmpty.classList.remove("hidden");
+        dropPreview.classList.add("hidden");
+        previewThumb.removeAttribute("src");
+        return;
+      }
+      previewName.textContent = selectedFile.name;
+      const kb = Math.max(1, Math.round(selectedFile.size / 1024));
+      previewSub.textContent = `${kb} KB · Ready to inspect`;
+      const reader = new FileReader();
+      reader.onload = () => { previewThumb.src = reader.result; };
+      reader.readAsDataURL(selectedFile);
+      dropEmpty.classList.add("hidden");
+      dropPreview.classList.remove("hidden");
+    }
+
+    dropZone.addEventListener("click", (e) => {
+      if (e.target === clearFileBtn) return;
+      fileInput.click();
+    });
+
+    dropZone.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        fileInput.click();
+      }
+    });
+
+    clearFileBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      updateSelectedFile(null);
+      statusMsg.textContent = "Selection cleared. Drop another slip or click a verification sample.";
+    });
+
+    fileInput.addEventListener("change", () => {
+      if (fileInput.files && fileInput.files[0]) {
+        updateSelectedFile(fileInput.files[0]);
+        statusMsg.textContent = `Loaded "${fileInput.files[0].name}". Click "Inspect Payment Slip" to analyze.`;
+      }
+    });
+
+    ["dragenter", "dragover"].forEach(evt => {
+      dropZone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        dropZone.classList.add("dragover");
+      });
+    });
+
+    ["dragleave", "drop"].forEach(evt => {
+      dropZone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        dropZone.classList.remove("dragover");
+      });
+    });
+
+    dropZone.addEventListener("drop", (e) => {
+      const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (f) {
+        updateSelectedFile(f);
+        statusMsg.textContent = `Loaded "${f.name}". Click "Inspect Payment Slip" to analyze.`;
+      }
+    });
+
     function setBusy(busy, msg) {
-      ["analyzeBtn", "demoForgedBtn", "demoAuthBtn"].forEach(id => {
-        document.getElementById(id).disabled = busy;
+      ["analyzeBtn", "demoForgedBtn", "demoAuthBtn", "heroDemoBtn"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.disabled = busy;
       });
       statusMsg.textContent = msg;
     }
 
-    function renderResult(data) {
+    function renderResult(data, sourceLabel) {
+      lastReportData = data;
+      lastSourceLabel = sourceLabel;
       resultPanel.classList.remove("hidden");
+
       const badge = document.getElementById("verdictBadge");
       badge.textContent = data.verdict;
       badge.className = "badge " + data.verdict;
 
-      document.getElementById("scoreVal").textContent = (data.tamper_score * 100).toFixed(1) + "%";
-      document.getElementById("visVal").textContent = (data.visual_score * 100).toFixed(1) + "%";
-      document.getElementById("ocrVal").textContent = (data.ocr_score * 100).toFixed(1) + "%";
-      document.getElementById("engineVal").textContent = data.model_backend + " + " + data.ocr_backend;
+      const summary = buildPlainEnglishSummary(data);
+      document.getElementById("verdictCallout").setAttribute("data-verdict", data.verdict);
+      document.getElementById("verdictSummary").textContent = summary;
+
+      setMeter("scoreVal", "scoreBar", data.tamper_score);
+      setMeter("visVal", "visBar", data.visual_score);
+      setMeter("ocrVal", "ocrBar", data.ocr_score);
+
+      const dims = Array.isArray(data.image_size) ? `${data.image_size[0]} x ${data.image_size[1]} px` : "-";
+      document.getElementById("dimsVal").textContent = dims;
+      document.getElementById("engineVal").textContent = `${data.model_backend} + ${data.ocr_backend}`;
+      document.getElementById("printTimestamp").textContent = new Date().toLocaleString();
 
       const metaEl = document.getElementById("demoMeta");
       if (data.demo_meta) {
-        const gt = data.demo_meta.ground_truth_tampered ? `GT: Forged (${data.demo_meta.attack_type})` : "GT: Authentic";
-        metaEl.textContent = `${data.demo_meta.wallet} | ${gt}`;
+        const gt = data.demo_meta.ground_truth_tampered
+          ? `Synthetic Ground Truth: Forged (${data.demo_meta.attack_type})`
+          : "Synthetic Ground Truth: Authentic";
+        metaEl.textContent = `${data.demo_meta.wallet} · ${gt} · Stress: ${data.stress_applied}`;
       } else {
-        metaEl.textContent = `Stress: ${data.stress_applied}`;
+        metaEl.textContent = `File: ${sourceLabel || "Uploaded slip"} · Stress: ${data.stress_applied}`;
       }
 
       const flagList = document.getElementById("flagList");
@@ -158,19 +1140,27 @@
       if (data.suspicious_fields && data.suspicious_fields.length > 0) {
         data.suspicious_fields.forEach(f => {
           const li = document.createElement("li");
-          li.textContent = `${f.field || "Field"}: ${f.reason} (severity ${(f.severity * 100).toFixed(0)}%)`;
+          li.className = "flag-item";
+          const textSpan = document.createElement("span");
+          textSpan.textContent = `${f.field || "Region"}: ${f.reason}`;
+          const pill = document.createElement("span");
+          pill.className = "severity-pill";
+          pill.textContent = `Severity ${(Number(f.severity || 0) * 100).toFixed(0)}%`;
+          li.appendChild(textSpan);
+          li.appendChild(pill);
           flagList.appendChild(li);
         });
       } else {
         const li = document.createElement("li");
-        li.style.color = "#6ee7b7";
-        li.textContent = "No suspicious layout drift or localized forensic anomalies flagged.";
+        li.className = "flag-item clean";
+        li.textContent = "No suspicious layout drift or localized pixel anomalies flagged.";
         flagList.appendChild(li);
       }
 
       document.getElementById("origImg").src = "data:image/png;base64," + data.original_b64;
       document.getElementById("overlayImg").src = "data:image/png;base64," + data.heatmap_overlay_b64;
       document.getElementById("elaImg").src = "data:image/png;base64," + data.ela_b64;
+      resultPanel.scrollIntoView({ behavior: "smooth", block: "nearest" });
     }
 
     async function postJson(url, body) {
@@ -185,9 +1175,13 @@
     }
 
     document.getElementById("analyzeBtn").addEventListener("click", async () => {
-      const file = fileInput.files[0];
-      if (!file) { statusMsg.textContent = "Please choose an image file first."; return; }
-      setBusy(true, "Extracting ELA/SRM/DCT features and running OCR alignment checks...");
+      const file = selectedFile || (fileInput.files && fileInput.files[0]);
+      if (!file) {
+        statusMsg.textContent = "Please drop or select a payment slip image first.";
+        dropZone.focus();
+        return;
+      }
+      setBusy(true, "Extracting ELA/SRM/DCT residuals and running OCR layout alignment...");
       try {
         const b64 = await new Promise((resolve, reject) => {
           const r = new FileReader();
@@ -196,8 +1190,8 @@
           r.readAsDataURL(file);
         });
         const data = await postJson("/api/v1/analyze-json", { image_b64: b64, stress: stressSelect.value });
-        renderResult(data);
-        setBusy(false, "Analysis complete.");
+        renderResult(data, file.name);
+        setBusy(false, `Inspection complete for "${file.name}".`);
       } catch (err) {
         setBusy(false, "Error: " + err.message);
       }
@@ -207,8 +1201,8 @@
       setBusy(true, tampered ? "Generating tampered synthetic slip..." : "Generating authentic synthetic slip...");
       try {
         const data = await postJson("/api/v1/demo-sample", { tampered, stress: stressSelect.value });
-        renderResult(data);
-        setBusy(false, "Demo analysis complete.");
+        renderResult(data, tampered ? "synthetic_forged_demo" : "synthetic_authentic_demo");
+        setBusy(false, "Synthetic sample inspection complete.");
       } catch (err) {
         setBusy(false, "Error: " + err.message);
       }
@@ -216,6 +1210,42 @@
 
     document.getElementById("demoForgedBtn").addEventListener("click", () => runDemo(true));
     document.getElementById("demoAuthBtn").addEventListener("click", () => runDemo(false));
+    document.getElementById("heroDemoBtn").addEventListener("click", () => runDemo(true));
+
+    document.getElementById("exportJsonBtn").addEventListener("click", () => {
+      if (!lastReportData) return;
+      const nowIso = new Date().toISOString();
+      const report = {
+        generated_at: nowIso,
+        source: lastReportData.demo_meta ? { type: "synthetic_demo", ...lastReportData.demo_meta } : { type: "uploaded_file", filename: lastSourceLabel },
+        verdict: lastReportData.verdict,
+        plain_english_summary: buildPlainEnglishSummary(lastReportData),
+        scores: {
+          tamper_score: lastReportData.tamper_score,
+          visual_score: lastReportData.visual_score,
+          ocr_score: lastReportData.ocr_score,
+        },
+        model_backend: lastReportData.model_backend,
+        ocr_backend: lastReportData.ocr_backend,
+        stress_applied: lastReportData.stress_applied,
+        image_size: lastReportData.image_size,
+        suspicious_fields: lastReportData.suspicious_fields || [],
+      };
+      const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `forensic-report-${nowIso.replace(/[:.]/g, "-")}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    });
+
+    document.getElementById("printReportBtn").addEventListener("click", () => {
+      if (!lastReportData) return;
+      window.print();
+    });
   </script>
 </body>
 </html>

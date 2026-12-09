@@ -14,10 +14,12 @@ import base64
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
 import json
+import mimetypes
 import os
 from pathlib import Path
 import random
 import sys
+from urllib.parse import unquote
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -30,7 +32,22 @@ from src.fusion.scorer import image_to_base64_png
 from src.pipeline import ReceiptForensicPipeline
 
 STATIC_INDEX = Path(__file__).resolve().parent / "static" / "index.html"
+STATIC_ASSETS = Path(__file__).resolve().parent / "static" / "assets"
 _PIPELINE: ReceiptForensicPipeline | None = None
+
+
+def _resolve_static_asset(rel_path: str) -> Path | None:
+    """Resolve a path under app/static/assets, blocking directory traversal."""
+    base = STATIC_ASSETS.resolve()
+    cleaned = unquote(rel_path.split("?", 1)[0]).replace("\\", "/").lstrip("/")
+    if not cleaned:
+        return None
+    candidate = (base / cleaned).resolve()
+    try:
+        candidate.relative_to(base)
+    except ValueError:
+        return None
+    return candidate if candidate.is_file() else None
 
 
 DEFAULT_CHECKPOINT = ROOT / "checkpoints" / "proposed_dual_stream.pt"
@@ -124,7 +141,7 @@ def handle_demo_sample(payload: dict) -> dict:
 try:
     from fastapi import FastAPI, File, Form, HTTPException, UploadFile
     from fastapi.middleware.cors import CORSMiddleware
-    from fastapi.responses import HTMLResponse
+    from fastapi.responses import FileResponse, HTMLResponse
 
     FASTAPI_AVAILABLE = True
     app = FastAPI(title="Digital Payment Slip Forgery Detector API", version="1.0.0")
@@ -138,6 +155,13 @@ try:
     @app.get("/", response_class=HTMLResponse)
     def index():
         return STATIC_INDEX.read_text(encoding="utf-8")
+
+    @app.get("/assets/{asset_path:path}")
+    def serve_asset(asset_path: str):
+        target = _resolve_static_asset(asset_path)
+        if target is None:
+            raise HTTPException(status_code=404, detail="Asset not found")
+        return FileResponse(target)
 
     @app.get("/health")
     def health():
@@ -194,6 +218,13 @@ def _run_stdlib_server(host: str, port: int) -> None:
             if self.path in ("/", "/index.html"):
                 html = STATIC_INDEX.read_bytes()
                 self._send(200, html, "text/html; charset=utf-8")
+            elif self.path.startswith("/assets/"):
+                target = _resolve_static_asset(self.path[len("/assets/") :])
+                if target is None:
+                    self._send(404, b'{"detail":"Asset not found"}', "application/json")
+                    return
+                mime, _ = mimetypes.guess_type(str(target))
+                self._send(200, target.read_bytes(), mime or "application/octet-stream")
             elif self.path == "/health":
                 p = get_pipeline()
                 data = json.dumps({"status": "ok", "model_backend": p.model_backend, "ocr_backend": p.ocr.backend}).encode()

@@ -1,0 +1,11 @@
+.git/
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+data/
+docs/
+tests/
+notebooks/
+# Remove the line below if bundling trained .pt weights into a Hugging Face Space image
+checkpoints/
