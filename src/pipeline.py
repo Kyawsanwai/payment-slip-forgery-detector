@@ -92,9 +92,10 @@ class ReceiptForensicPipeline:
                 vals = heatmap_native.ravel()
         else:
             vals = heatmap_native.ravel()
-        k = max(25, int(0.01 * vals.size))
+        k_frac = 0.02 if mask_app_footer else 0.01
+        k = max(25, int(k_frac * vals.size))
         mask_score = float(np.mean(np.partition(vals, -k)[-k:]))
-        visual_score = float(np.clip(0.85 * mask_score + 0.15 * img_prob, 0.0, 1.0))
+        visual_score = float(np.clip(0.90 * mask_score + 0.10 * img_prob, 0.0, 1.0))
         return heatmap_native, visual_score
 
     def analyze(self, img: Image.Image) -> dict:
