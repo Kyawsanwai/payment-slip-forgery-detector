@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 385" width="960" height="385" font-family="Arial, Helvetica, sans-serif">
+<rect width="960" height="385" fill="#ffffff" />
+<text x="480" y="28" text-anchor="middle" font-size="16" font-weight="700" fill="#0f172a">3-Model Architecture Ablation: Clean vs. Q50 vs. Telegram</text>
+<rect x="165" y="42" width="14" height="14" rx="2" fill="#64748b" />
+<text x="185" y="53" font-size="12" font-weight="600" fill="#1e293b">Baseline 1 (ELA+Noise)</text>
+<rect x="385" y="42" width="14" height="14" rx="2" fill="#2563eb" />
+<text x="405" y="53" font-size="12" font-weight="600" fill="#1e293b">Baseline 2 (RGB U-Net)</text>
+<rect x="605" y="42" width="14" height="14" rx="2" fill="#dc2626" />
+<text x="625" y="53" font-size="12" font-weight="600" fill="#1e293b">Proposed Dual-Stream</text>
+<text x="255" y="74" text-anchor="middle" font-size="13" font-weight="700" fill="#1e293b">ROC-AUC Across Key Stress Tiers</text>
+<line x1="58" y1="317.0" x2="453" y2="317.0" stroke="#e2e8f0" stroke-width="1" />
+<text x="50" y="321.0" text-anchor="end" font-size="12" fill="#475569">0.50</text>
+<line x1="58" y1="270.0" x2="453" y2="270.0" stroke="#e2e8f0" stroke-width="1" />
+<text x="50" y="274.0" text-anchor="end" font-size="12" fill="#475569">0.60</text>
+<line x1="58" y1="223.0" x2="453" y2="223.0" stroke="#e2e8f0" stroke-width="1" />
+<text x="50" y="227.0" text-anchor="end" font-size="12" fill="#475569">0.70</text>
+<line x1="58" y1="176.0" x2="453" y2="176.0" stroke="#e2e8f0" stroke-width="1" />
+<text x="50" y="180.0" text-anchor="end" font-size="12" fill="#475569">0.80</text>
+<line x1="58" y1="129.0" x2="453" y2="129.0" stroke="#e2e8f0" stroke-width="1" />
+<text x="50" y="133.0" text-anchor="end" font-size="12" fill="#475569">0.90</text>
+<line x1="58" y1="82.0" x2="453" y2="82.0" stroke="#e2e8f0" stroke-width="1" />
+<text x="50" y="86.0" text-anchor="end" font-size="12" fill="#475569">1.00</text>
+<rect x="58" y="82" width="395" height="235" fill="none" stroke="#94a3b8" stroke-width="1.2" />
+<text x="123.8" y="339" text-anchor="middle" font-size="12" font-weight="600" fill="#334155">Clean</text>
+<rect x="75.8" y="146.8" width="28" height="170.2" rx="2" fill="#64748b" />
+<text x="89.8" y="140.8" text-anchor="middle" font-size="12" font-weight="600" fill="#64748b">0.86</text>
+<rect x="109.8" y="134.8" width="28" height="182.2" rx="2" fill="#2563eb" />
+<text x="123.8" y="128.8" text-anchor="middle" font-size="12" font-weight="600" fill="#2563eb">0.89</text>
+<rect x="143.8" y="97.2" width="28" height="219.8" rx="2" fill="#dc2626" />
+<text x="157.8" y="91.2" text-anchor="middle" font-size="12" font-weight="600" fill="#dc2626">0.97</text>
+<text x="255.5" y="339" text-anchor="middle" font-size="12" font-weight="600" fill="#334155">Q50</text>
+<rect x="207.5" y="149.3" width="28" height="167.7" rx="2" fill="#64748b" />
+<text x="221.5" y="143.3" text-anchor="middle" font-size="12" font-weight="600" fill="#64748b">0.86</text>
+<rect x="241.5" y="131.4" width="28" height="185.6" rx="2" fill="#2563eb" />
+<text x="255.5" y="125.4" text-anchor="middle" font-size="12" font-weight="600" fill="#2563eb">0.89</text>
+<rect x="275.5" y="112.1" width="28" height="204.9" rx="2" fill="#dc2626" />
+<text x="289.5" y="106.1" text-anchor="middle" font-size="12" font-weight="600" fill="#dc2626">0.94</text>
+<text x="387.2" y="339" text-anchor="middle" font-size="12" font-weight="600" fill="#334155">Telegram</text>
+<rect x="339.2" y="147.9" width="28" height="169.1" rx="2" fill="#64748b" />
+<text x="353.2" y="141.9" text-anchor="middle" font-size="12" font-weight="600" fill="#64748b">0.86</text>
+<rect x="373.2" y="121.2" width="28" height="195.8" rx="2" fill="#2563eb" />
+<text x="387.2" y="115.2" text-anchor="middle" font-size="12" font-weight="600" fill="#2563eb">0.92</text>
+<rect x="407.2" y="105.4" width="28" height="211.6" rx="2" fill="#dc2626" />
+<text x="421.2" y="99.4" text-anchor="middle" font-size="12" font-weight="600" fill="#dc2626">0.95</text>
+<text x="715" y="74" text-anchor="middle" font-size="13" font-weight="700" fill="#1e293b">Accuracy Across Key Stress Tiers</text>
+<line x1="518" y1="317.0" x2="913" y2="317.0" stroke="#e2e8f0" stroke-width="1" />
+<text x="510" y="321.0" text-anchor="end" font-size="12" fill="#475569">0.50</text>
+<line x1="518" y1="270.0" x2="913" y2="270.0" stroke="#e2e8f0" stroke-width="1" />
+<text x="510" y="274.0" text-anchor="end" font-size="12" fill="#475569">0.60</text>
+<line x1="518" y1="223.0" x2="913" y2="223.0" stroke="#e2e8f0" stroke-width="1" />
+<text x="510" y="227.0" text-anchor="end" font-size="12" fill="#475569">0.70</text>
+<line x1="518" y1="176.0" x2="913" y2="176.0" stroke="#e2e8f0" stroke-width="1" />
+<text x="510" y="180.0" text-anchor="end" font-size="12" fill="#475569">0.80</text>
+<line x1="518" y1="129.0" x2="913" y2="129.0" stroke="#e2e8f0" stroke-width="1" />
+<text x="510" y="133.0" text-anchor="end" font-size="12" fill="#475569">0.90</text>
+<line x1="518" y1="82.0" x2="913" y2="82.0" stroke="#e2e8f0" stroke-width="1" />
+<text x="510" y="86.0" text-anchor="end" font-size="12" fill="#475569">1.00</text>
+<rect x="518" y="82" width="395" height="235" fill="none" stroke="#94a3b8" stroke-width="1.2" />
+<text x="583.8" y="339" text-anchor="middle" font-size="12" font-weight="600" fill="#334155">Clean</text>
+<rect x="535.8" y="180.7" width="28" height="136.3" rx="2" fill="#64748b" />
+<text x="549.8" y="174.7" text-anchor="middle" font-size="12" font-weight="600" fill="#64748b">0.79</text>
+<rect x="569.8" y="152.5" width="28" height="164.5" rx="2" fill="#2563eb" />
+<text x="583.8" y="146.5" text-anchor="middle" font-size="12" font-weight="600" fill="#2563eb">0.85</text>
+<rect x="603.8" y="110.2" width="28" height="206.8" rx="2" fill="#dc2626" />
+<text x="617.8" y="104.2" text-anchor="middle" font-size="12" font-weight="600" fill="#dc2626">0.94</text>
+<text x="715.5" y="339" text-anchor="middle" font-size="12" font-weight="600" fill="#334155">Q50</text>
+<rect x="667.5" y="204.2" width="28" height="112.8" rx="2" fill="#64748b" />
+<text x="681.5" y="198.2" text-anchor="middle" font-size="12" font-weight="600" fill="#64748b">0.74</text>
+<rect x="701.5" y="166.6" width="28" height="150.4" rx="2" fill="#2563eb" />
+<text x="715.5" y="160.6" text-anchor="middle" font-size="12" font-weight="600" fill="#2563eb">0.82</text>
+<rect x="735.5" y="133.7" width="28" height="183.3" rx="2" fill="#dc2626" />
+<text x="749.5" y="127.7" text-anchor="middle" font-size="12" font-weight="600" fill="#dc2626">0.89</text>
+<text x="847.2" y="339" text-anchor="middle" font-size="12" font-weight="600" fill="#334155">Telegram</text>
+<rect x="799.2" y="194.8" width="28" height="122.2" rx="2" fill="#64748b" />
+<text x="813.2" y="188.8" text-anchor="middle" font-size="12" font-weight="600" fill="#64748b">0.76</text>
+<rect x="833.2" y="161.9" width="28" height="155.1" rx="2" fill="#2563eb" />
+<text x="847.2" y="155.9" text-anchor="middle" font-size="12" font-weight="600" fill="#2563eb">0.83</text>
+<rect x="867.2" y="129.0" width="28" height="188.0" rx="2" fill="#dc2626" />
+<text x="881.2" y="123.0" text-anchor="middle" font-size="12" font-weight="600" fill="#dc2626">0.90</text>
+</svg>

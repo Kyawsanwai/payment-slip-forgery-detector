@@ -177,6 +177,7 @@ class TestPaymentSlipForensics(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         for rel in (
             "scripts/generate_dataset.py",
+            "scripts/generate_thesis_figures.py",
             "scripts/prepare_finditagain.py",
             "scripts/run_benchmark.py",
             "scripts/train.py",

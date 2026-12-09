@@ -35,6 +35,27 @@ flowchart LR
 
 ---
 
+## Benchmark Results (Colab T4, n=100 Held-Out)
+
+Evaluated on `100` disjoint multi-font KBZPay v2 receipts (`--seed 9000`, `easyocr`, **0% real customer data** — see full 7-tier tables & LaTeX in [docs/thesis_results.md](docs/thesis_results.md)):
+
+| Model | Clean AUC / Acc / F1 | JPEG Q50 AUC / Acc / F1 | Telegram AUC / Acc / F1 | Messenger AUC / Acc / F1 |
+| :--- | :---: | :---: | :---: | :---: |
+| **Baseline 1** (`baseline1_resnet18`, ELA+Noise) | `0.862` / `79%` / `0.849` | `0.857` / `74%` / `0.846` | `0.860` / `76%` / `0.842` | `0.890` / `79%` / `0.846` |
+| **Baseline 2** (`baseline2_unet`, RGB U-Net) | `0.888` / `85%` / `0.852` | `0.895` / `82%` / `0.846` | `0.917` / `83%` / `0.856` | `0.906` / `66%` / `0.812` |
+| **Proposed** (`proposed_dual_stream`, RGB+SRM/DCT/ELA) | **`0.968` / `94%` / `0.857`** | **`0.936` / `89%` / `0.878`** | **`0.950` / `90%` / `0.864`** | **`0.954` / `77%` / `0.802`** |
+
+![Compression Degradation Across Messaging Apps](docs/figures/fig1_compression_degradation.svg)
+![3-Model Architecture Ablation](docs/figures/fig2_model_ablation.svg)
+![Qualitative Forgery Localization Under Telegram](docs/figures/fig3_qualitative_localization.png)
+
+Regenerate all thesis figures and LaTeX tables from `data/benchmarks/`:
+```bash
+python scripts/generate_thesis_figures.py
+```
+
+---
+
 ## How Does It Work on Android, iOS, and Web?
 
 This project uses an **API-First Client-Server architecture** rather than packing heavy forensic neural networks into an offline phone binary:
@@ -79,7 +100,7 @@ python scripts/generate_dataset.py --out data/synthetic --count 400 --seed 42
 # Train Proposed Dual-Stream U-Net with Clean/Q90/Q75/Q50 augmentation
 python scripts/train.py --data data/synthetic --arch proposed_dual_stream --epochs 15 --out checkpoints/proposed_dual_stream.pt
 
-# Serve with FastAPI + Uvicorn (automatically loads checkpoint via env var)
+# Serve with FastAPI + Uvicorn (auto-detects architecture; defaults to checkpoints/proposed_dual_stream.pt)
 FORENSIC_CHECKPOINT=checkpoints/proposed_dual_stream.pt uvicorn app.api:app --host 0.0.0.0 --port 8000
 
 # Or launch the Streamlit dashboard

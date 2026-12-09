@@ -1,0 +1,139 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 410" width="960" height="410" font-family="Arial, Helvetica, sans-serif">
+<rect width="960" height="410" fill="#ffffff" />
+<text x="480" y="28" text-anchor="middle" font-size="16" font-weight="700" fill="#0f172a">Compression &amp; Messaging App Robustness (Colab T4, n=100)</text>
+<line x1="165" y1="50" x2="191" y2="50" stroke="#64748b" stroke-width="3" stroke-dasharray="6,4" />
+<circle cx="178" cy="50" r="3.5" fill="#64748b" />
+<text x="199" y="54" font-size="12" font-weight="600" fill="#1e293b">Baseline 1 (ELA+Noise)</text>
+<line x1="385" y1="50" x2="411" y2="50" stroke="#2563eb" stroke-width="3" stroke-dasharray="4,3" />
+<circle cx="398" cy="50" r="3.5" fill="#2563eb" />
+<text x="419" y="54" font-size="12" font-weight="600" fill="#1e293b">Baseline 2 (RGB U-Net)</text>
+<line x1="605" y1="50" x2="631" y2="50" stroke="#dc2626" stroke-width="3" />
+<circle cx="618" cy="50" r="3.5" fill="#dc2626" />
+<text x="639" y="54" font-size="12" font-weight="600" fill="#1e293b">Proposed Dual-Stream</text>
+<text x="257" y="74" text-anchor="middle" font-size="13" font-weight="700" fill="#1e293b">ROC-AUC vs. Compression Tier</text>
+<line x1="62" y1="327.0" x2="452" y2="327.0" stroke="#e2e8f0" stroke-width="1" />
+<text x="54" y="331.0" text-anchor="end" font-size="12" fill="#475569">0.65</text>
+<line x1="62" y1="292.0" x2="452" y2="292.0" stroke="#e2e8f0" stroke-width="1" />
+<text x="54" y="296.0" text-anchor="end" font-size="12" fill="#475569">0.70</text>
+<line x1="62" y1="257.0" x2="452" y2="257.0" stroke="#e2e8f0" stroke-width="1" />
+<text x="54" y="261.0" text-anchor="end" font-size="12" fill="#475569">0.75</text>
+<line x1="62" y1="222.0" x2="452" y2="222.0" stroke="#e2e8f0" stroke-width="1" />
+<text x="54" y="226.0" text-anchor="end" font-size="12" fill="#475569">0.80</text>
+<line x1="62" y1="187.0" x2="452" y2="187.0" stroke="#e2e8f0" stroke-width="1" />
+<text x="54" y="191.0" text-anchor="end" font-size="12" fill="#475569">0.85</text>
+<line x1="62" y1="152.0" x2="452" y2="152.0" stroke="#e2e8f0" stroke-width="1" />
+<text x="54" y="156.0" text-anchor="end" font-size="12" fill="#475569">0.90</text>
+<line x1="62" y1="117.0" x2="452" y2="117.0" stroke="#e2e8f0" stroke-width="1" />
+<text x="54" y="121.0" text-anchor="end" font-size="12" fill="#475569">0.95</text>
+<line x1="62" y1="82.0" x2="452" y2="82.0" stroke="#e2e8f0" stroke-width="1" />
+<text x="54" y="86.0" text-anchor="end" font-size="12" fill="#475569">1.00</text>
+<rect x="62" y="82" width="390" height="245" fill="none" stroke="#94a3b8" stroke-width="1.2" />
+<line x1="62.0" y1="82" x2="62.0" y2="327" stroke="#f1f5f9" stroke-width="1" />
+<text x="62.0" y="347" text-anchor="middle" font-size="12" fill="#334155">Clean</text>
+<line x1="127.0" y1="82" x2="127.0" y2="327" stroke="#f1f5f9" stroke-width="1" />
+<text x="127.0" y="347" text-anchor="middle" font-size="12" fill="#334155">Q90</text>
+<line x1="192.0" y1="82" x2="192.0" y2="327" stroke="#f1f5f9" stroke-width="1" />
+<text x="192.0" y="347" text-anchor="middle" font-size="12" fill="#334155">Q75</text>
+<line x1="257.0" y1="82" x2="257.0" y2="327" stroke="#f1f5f9" stroke-width="1" />
+<text x="257.0" y="347" text-anchor="middle" font-size="12" fill="#334155">Q50</text>
+<line x1="322.0" y1="82" x2="322.0" y2="327" stroke="#f1f5f9" stroke-width="1" />
+<text x="322.0" y="347" text-anchor="middle" font-size="12" fill="#334155">Viber</text>
+<line x1="387.0" y1="82" x2="387.0" y2="327" stroke="#f1f5f9" stroke-width="1" />
+<text x="387.0" y="347" text-anchor="middle" font-size="12" fill="#334155">Messenger</text>
+<line x1="452.0" y1="82" x2="452.0" y2="327" stroke="#f1f5f9" stroke-width="1" />
+<text x="452.0" y="347" text-anchor="middle" font-size="12" fill="#334155">Telegram</text>
+<polyline fill="none" stroke="#64748b" stroke-width="2.2" stroke-dasharray="6,4" points="62.0,178.5 127.0,186.2 192.0,162.4 257.0,182.2 322.0,185.3 387.0,159.0 452.0,180.1" />
+<circle cx="62.0" cy="178.5" r="3.3" fill="#64748b" stroke="#ffffff" stroke-width="1" />
+<circle cx="127.0" cy="186.2" r="3.3" fill="#64748b" stroke="#ffffff" stroke-width="1" />
+<circle cx="192.0" cy="162.4" r="3.3" fill="#64748b" stroke="#ffffff" stroke-width="1" />
+<circle cx="257.0" cy="182.2" r="3.3" fill="#64748b" stroke="#ffffff" stroke-width="1" />
+<circle cx="322.0" cy="185.3" r="3.3" fill="#64748b" stroke="#ffffff" stroke-width="1" />
+<circle cx="387.0" cy="159.0" r="3.3" fill="#64748b" stroke="#ffffff" stroke-width="1" />
+<circle cx="452.0" cy="180.1" r="3.3" fill="#64748b" stroke="#ffffff" stroke-width="1" />
+<polyline fill="none" stroke="#2563eb" stroke-width="2.2" stroke-dasharray="4,3" points="62.0,160.7 127.0,159.6 192.0,158.2 257.0,155.6 322.0,163.9 387.0,147.8 452.0,140.4" />
+<circle cx="62.0" cy="160.7" r="3.3" fill="#2563eb" stroke="#ffffff" stroke-width="1" />
+<circle cx="127.0" cy="159.6" r="3.3" fill="#2563eb" stroke="#ffffff" stroke-width="1" />
+<circle cx="192.0" cy="158.2" r="3.3" fill="#2563eb" stroke="#ffffff" stroke-width="1" />
+<circle cx="257.0" cy="155.6" r="3.3" fill="#2563eb" stroke="#ffffff" stroke-width="1" />
+<circle cx="322.0" cy="163.9" r="3.3" fill="#2563eb" stroke="#ffffff" stroke-width="1" />
+<circle cx="387.0" cy="147.8" r="3.3" fill="#2563eb" stroke="#ffffff" stroke-width="1" />
+<circle cx="452.0" cy="140.4" r="3.3" fill="#2563eb" stroke="#ffffff" stroke-width="1" />
+<polyline fill="none" stroke="#dc2626" stroke-width="3" points="62.0,104.7 127.0,112.2 192.0,113.5 257.0,126.8 322.0,129.0 387.0,114.5 452.0,116.9" />
+<circle cx="62.0" cy="104.7" r="4.2" fill="#dc2626" stroke="#ffffff" stroke-width="1" />
+<text x="62.0" y="96.7" text-anchor="middle" font-size="12" font-weight="700" fill="#dc2626">0.97</text>
+<circle cx="127.0" cy="112.2" r="4.2" fill="#dc2626" stroke="#ffffff" stroke-width="1" />
+<text x="127.0" y="104.2" text-anchor="middle" font-size="12" font-weight="700" fill="#dc2626">0.96</text>
+<circle cx="192.0" cy="113.5" r="4.2" fill="#dc2626" stroke="#ffffff" stroke-width="1" />
+<text x="192.0" y="105.5" text-anchor="middle" font-size="12" font-weight="700" fill="#dc2626">0.95</text>
+<circle cx="257.0" cy="126.8" r="4.2" fill="#dc2626" stroke="#ffffff" stroke-width="1" />
+<text x="257.0" y="118.8" text-anchor="middle" font-size="12" font-weight="700" fill="#dc2626">0.94</text>
+<circle cx="322.0" cy="129.0" r="4.2" fill="#dc2626" stroke="#ffffff" stroke-width="1" />
+<text x="322.0" y="121.0" text-anchor="middle" font-size="12" font-weight="700" fill="#dc2626">0.93</text>
+<circle cx="387.0" cy="114.5" r="4.2" fill="#dc2626" stroke="#ffffff" stroke-width="1" />
+<text x="387.0" y="106.5" text-anchor="middle" font-size="12" font-weight="700" fill="#dc2626">0.95</text>
+<circle cx="452.0" cy="116.9" r="4.2" fill="#dc2626" stroke="#ffffff" stroke-width="1" />
+<text x="452.0" y="108.9" text-anchor="middle" font-size="12" font-weight="700" fill="#dc2626">0.95</text>
+<text x="721" y="74" text-anchor="middle" font-size="13" font-weight="700" fill="#1e293b">Pixel F1 (Localization) vs. Compression Tier</text>
+<line x1="526" y1="327.0" x2="916" y2="327.0" stroke="#e2e8f0" stroke-width="1" />
+<text x="518" y="331.0" text-anchor="end" font-size="12" fill="#475569">0.65</text>
+<line x1="526" y1="292.0" x2="916" y2="292.0" stroke="#e2e8f0" stroke-width="1" />
+<text x="518" y="296.0" text-anchor="end" font-size="12" fill="#475569">0.70</text>
+<line x1="526" y1="257.0" x2="916" y2="257.0" stroke="#e2e8f0" stroke-width="1" />
+<text x="518" y="261.0" text-anchor="end" font-size="12" fill="#475569">0.75</text>
+<line x1="526" y1="222.0" x2="916" y2="222.0" stroke="#e2e8f0" stroke-width="1" />
+<text x="518" y="226.0" text-anchor="end" font-size="12" fill="#475569">0.80</text>
+<line x1="526" y1="187.0" x2="916" y2="187.0" stroke="#e2e8f0" stroke-width="1" />
+<text x="518" y="191.0" text-anchor="end" font-size="12" fill="#475569">0.85</text>
+<line x1="526" y1="152.0" x2="916" y2="152.0" stroke="#e2e8f0" stroke-width="1" />
+<text x="518" y="156.0" text-anchor="end" font-size="12" fill="#475569">0.90</text>
+<line x1="526" y1="117.0" x2="916" y2="117.0" stroke="#e2e8f0" stroke-width="1" />
+<text x="518" y="121.0" text-anchor="end" font-size="12" fill="#475569">0.95</text>
+<line x1="526" y1="82.0" x2="916" y2="82.0" stroke="#e2e8f0" stroke-width="1" />
+<text x="518" y="86.0" text-anchor="end" font-size="12" fill="#475569">1.00</text>
+<rect x="526" y="82" width="390" height="245" fill="none" stroke="#94a3b8" stroke-width="1.2" />
+<line x1="526.0" y1="82" x2="526.0" y2="327" stroke="#f1f5f9" stroke-width="1" />
+<text x="526.0" y="347" text-anchor="middle" font-size="12" fill="#334155">Clean</text>
+<line x1="591.0" y1="82" x2="591.0" y2="327" stroke="#f1f5f9" stroke-width="1" />
+<text x="591.0" y="347" text-anchor="middle" font-size="12" fill="#334155">Q90</text>
+<line x1="656.0" y1="82" x2="656.0" y2="327" stroke="#f1f5f9" stroke-width="1" />
+<text x="656.0" y="347" text-anchor="middle" font-size="12" fill="#334155">Q75</text>
+<line x1="721.0" y1="82" x2="721.0" y2="327" stroke="#f1f5f9" stroke-width="1" />
+<text x="721.0" y="347" text-anchor="middle" font-size="12" fill="#334155">Q50</text>
+<line x1="786.0" y1="82" x2="786.0" y2="327" stroke="#f1f5f9" stroke-width="1" />
+<text x="786.0" y="347" text-anchor="middle" font-size="12" fill="#334155">Viber</text>
+<line x1="851.0" y1="82" x2="851.0" y2="327" stroke="#f1f5f9" stroke-width="1" />
+<text x="851.0" y="347" text-anchor="middle" font-size="12" fill="#334155">Messenger</text>
+<line x1="916.0" y1="82" x2="916.0" y2="327" stroke="#f1f5f9" stroke-width="1" />
+<text x="916.0" y="347" text-anchor="middle" font-size="12" fill="#334155">Telegram</text>
+<polyline fill="none" stroke="#64748b" stroke-width="2.2" stroke-dasharray="6,4" points="526.0,188.0 591.0,188.0 656.0,191.5 721.0,189.7 786.0,190.1 851.0,190.1 916.0,192.4" />
+<circle cx="526.0" cy="188.0" r="3.3" fill="#64748b" stroke="#ffffff" stroke-width="1" />
+<circle cx="591.0" cy="188.0" r="3.3" fill="#64748b" stroke="#ffffff" stroke-width="1" />
+<circle cx="656.0" cy="191.5" r="3.3" fill="#64748b" stroke="#ffffff" stroke-width="1" />
+<circle cx="721.0" cy="189.7" r="3.3" fill="#64748b" stroke="#ffffff" stroke-width="1" />
+<circle cx="786.0" cy="190.1" r="3.3" fill="#64748b" stroke="#ffffff" stroke-width="1" />
+<circle cx="851.0" cy="190.1" r="3.3" fill="#64748b" stroke="#ffffff" stroke-width="1" />
+<circle cx="916.0" cy="192.4" r="3.3" fill="#64748b" stroke="#ffffff" stroke-width="1" />
+<polyline fill="none" stroke="#2563eb" stroke-width="2.2" stroke-dasharray="4,3" points="526.0,185.5 591.0,183.7 656.0,187.9 721.0,189.7 786.0,181.9 851.0,213.6 916.0,183.0" />
+<circle cx="526.0" cy="185.5" r="3.3" fill="#2563eb" stroke="#ffffff" stroke-width="1" />
+<circle cx="591.0" cy="183.7" r="3.3" fill="#2563eb" stroke="#ffffff" stroke-width="1" />
+<circle cx="656.0" cy="187.9" r="3.3" fill="#2563eb" stroke="#ffffff" stroke-width="1" />
+<circle cx="721.0" cy="189.7" r="3.3" fill="#2563eb" stroke="#ffffff" stroke-width="1" />
+<circle cx="786.0" cy="181.9" r="3.3" fill="#2563eb" stroke="#ffffff" stroke-width="1" />
+<circle cx="851.0" cy="213.6" r="3.3" fill="#2563eb" stroke="#ffffff" stroke-width="1" />
+<circle cx="916.0" cy="183.0" r="3.3" fill="#2563eb" stroke="#ffffff" stroke-width="1" />
+<polyline fill="none" stroke="#dc2626" stroke-width="3" points="526.0,182.1 591.0,155.9 656.0,159.6 721.0,167.5 786.0,185.2 851.0,220.7 916.0,177.2" />
+<circle cx="526.0" cy="182.1" r="4.2" fill="#dc2626" stroke="#ffffff" stroke-width="1" />
+<text x="526.0" y="174.1" text-anchor="middle" font-size="12" font-weight="700" fill="#dc2626">0.86</text>
+<circle cx="591.0" cy="155.9" r="4.2" fill="#dc2626" stroke="#ffffff" stroke-width="1" />
+<text x="591.0" y="147.9" text-anchor="middle" font-size="12" font-weight="700" fill="#dc2626">0.89</text>
+<circle cx="656.0" cy="159.6" r="4.2" fill="#dc2626" stroke="#ffffff" stroke-width="1" />
+<text x="656.0" y="151.6" text-anchor="middle" font-size="12" font-weight="700" fill="#dc2626">0.89</text>
+<circle cx="721.0" cy="167.5" r="4.2" fill="#dc2626" stroke="#ffffff" stroke-width="1" />
+<text x="721.0" y="159.5" text-anchor="middle" font-size="12" font-weight="700" fill="#dc2626">0.88</text>
+<circle cx="786.0" cy="185.2" r="4.2" fill="#dc2626" stroke="#ffffff" stroke-width="1" />
+<text x="786.0" y="177.2" text-anchor="middle" font-size="12" font-weight="700" fill="#dc2626">0.85</text>
+<circle cx="851.0" cy="220.7" r="4.2" fill="#dc2626" stroke="#ffffff" stroke-width="1" />
+<text x="851.0" y="212.7" text-anchor="middle" font-size="12" font-weight="700" fill="#dc2626">0.80</text>
+<circle cx="916.0" cy="177.2" r="4.2" fill="#dc2626" stroke="#ffffff" stroke-width="1" />
+<text x="916.0" y="169.2" text-anchor="middle" font-size="12" font-weight="700" fill="#dc2626">0.86</text>
+</svg>
